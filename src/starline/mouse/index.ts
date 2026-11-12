@@ -1,0 +1,848 @@
+/**
+ * Installs the mouse feature set on Pi's live renderer prototype.
+ *
+ * This is the first module that actually touches Pi rather than describing
+ * what it would do to it. `installMouse` probes what the running Pi build
+ * exposes, logs once if something is missing, and installs each feature gated
+ * on exactly its own declared requirement (`capabilities.ts`). Today that is
+ * four features across four patches. Two of those methods carry two features
+ * each, and in every case the two share a single patch, because the patch
+ * registry holds one behaviour per adapter key and a second registration would
+ * silently replace the first:
+ *
+ * `selectionHint`, one patch plus a derived hint:
+ * - `copyActiveSelectionToClipboard` — the method Pi 0.84.4's Ctrl+X handler
+ *   reaches (`handleCopyCommand` with `preferSelection`). Wrapped so a
+ *   selection in the draft copies as the draft, calling through for
+ *   everything else.
+ * - The hint is derived, not owned: `activeSelectionHintText()` renders the
+ *   live renderer's state — an active selection that is not being
+ *   auto-copied (`getCopyOnSelect() === false`) — so select-without-copy is
+ *   Pi's own `fullscreenCopyOnSelect`, and this module only tells the user
+ *   what to press. The copy key is `app.message.copy` (default ctrl+x),
+ *   resolved from Pi's keybinding registry so a rebind shows up in the hint.
+ *
+ * Single-box click-to-expand is deliberately not installed: Pi 0.86.0 toggles
+ * a tool box on a click anywhere in its result region natively (the renderer
+ * synthesizes a click only when press and release land on the same cell
+ * without a drag, so drag-selection is preserved), and the hint-row patch
+ * that predated it — `tool-box.ts` and the `component-tree.ts` resolution
+ * engine — is gone.
+ *
+ * `editorWheelScroll`, one patch:
+ * - `routeWheel` — Pi's own wheel routing, which knows only about scroll views
+ *   and therefore always scrolls the transcript. Wrapped so a notch that landed
+ *   on the input box scrolls the *draft* instead, when the draft is taller than
+ *   the box. `editor-mouse.ts` carries how the box is located (not where the
+ *   plan for this said it would be) and how the live editor is reached; the
+ *   scroll itself is `editor-scroll.ts` — see its header for why it lives in
+ *   its own module. Every other notch calls through.
+ *
+ * `editorClickToCaret`, across two shared patches:
+ * - `handleSelectionMouseEvent` — a left-button press inside the input box moves
+ *   the caret to the character under it, then calls through, so Pi still drops
+ *   its selection anchor there and a drag from that point still selects and
+ *   highlights as it always did. `editor-caret.ts` carries the screen-to-buffer
+ *   arithmetic and why the box's rectangle is not the text.
+ * - `handleViewportInput` — backspace or delete over a live selection inside the
+ *   input box removes the whole range instead of one character, through the
+ *   editor's own `handleForwardDelete` under a single undo snapshot. It runs
+ *   *after* the ctrl+c branch and refuses ctrl+c and ctrl+d outright, so the
+ *   interrupt and exit chords cannot be swallowed by it from either direction.
+ *   Every backspace it does not act on falls through and deletes one character.
+ *
+ * `editorBufferCopy`, sharing the `copyActiveSelectionToClipboard` patch:
+ * - A selection lying inside the input box is copied from the *draft* rather
+ *   than from the rendered rows. That is the one place this module builds
+ *   clipboard bytes itself, and the reason is that the rendered rows are not
+ *   the draft: they carry the rail glyph down the left, the padding each row is
+ *   filled out to, and a hard newline wherever the draft happened to wrap.
+ *
+ * Everywhere else the clipboard gets exactly what Pi's own
+ * `copyActiveSelectionToClipboard` puts there. That includes the transcript: its
+ * frames are pi-tidy's, and pi-tidy takes them out of Pi's selection text itself.
+ */
+import { getKeybindings } from "@earendil-works/pi-tui";
+import type { PolishedTuiConfig } from "../config";
+import { installPrototypePatch } from "../prototype-patch-registry";
+import { installPillBubbleDismiss } from "./bubble-dismiss";
+import {
+	disabledFeatureWarning,
+	enabledFeatures,
+	type MouseFeature,
+	probeCapabilities,
+} from "./capabilities";
+import { installCursorMarkerDedupe } from "./cursor-marker";
+import {
+	activeEditorViewport,
+	deleteEditorSelection,
+	editorSelectionTextFor,
+	moveEditorCaretTo,
+} from "./editor-caret";
+import { activeEditor, wheelTarget } from "./editor-mouse";
+import { scrollEditorBy } from "./editor-scroll";
+import { editorVisualRowCount } from "./editor-text-cursor";
+import { externalMouseLayer } from "./external-layer";
+import type { BoxLike } from "./hit-test";
+import { keyTextFor } from "./key-text";
+import { installPointerShape } from "./pointer-shape";
+import { externalEditorName, selectionHintText } from "./selection-state";
+
+/** Pi's interrupt chord — refused by the range-delete branch, never consumed. */
+const CTRL_C = "\x03";
+/** Pi's exit chord, and `tui.editor.deleteCharForward`'s second default key. */
+const CTRL_D = "\x04";
+
+/** The binding Pi's selection copy lives on (`app.message.copy`, default ctrl+x). */
+const COPY_KEYBINDING = "app.message.copy";
+
+/** Opens the draft in `$EDITOR` — the hint an editor selection's hint carries. */
+const EXTERNAL_EDITOR_KEYBINDING = "app.editor.external";
+
+/**
+ * SGR mouse bits, as `parseSgrMouseEvent` decodes them
+ * (`tui-alt-screen.js:390`). `button & 3` is the button — 0 is left — bit 32
+ * marks a motion (drag) report and bit 64 a wheel notch. `release` is the
+ * `m`/`M` terminator.
+ */
+const BUTTON_MASK = 3;
+const LEFT_BUTTON = 0;
+const MOTION_BIT = 32;
+const WHEEL_BIT = 64;
+
+type MouseEventLike = { button: number; x: number; y: number; release?: boolean };
+
+/** `parseWheelEvent`'s output (`tui-alt-screen.js:345`): -1 is up, 1 is down. */
+type WheelEventLike = { direction: number; x: number; y: number };
+
+type SelectionPoint = { scrollView?: unknown; row: number; col: number; boundary?: boolean };
+type SelectionBounds = { start: SelectionPoint; end: SelectionPoint };
+/** The slice of `TuiAltScreen` this module reads or wraps. */
+type MouseCapablePrototype = {
+	getSelectionBounds(this: unknown): SelectionBounds | undefined;
+	/**
+	 * Pi 0.84.4's public selection-copy entry (`tui-alt-screen.ts`): true when
+	 * the active selection was copied, false when there was none. This is what
+	 * coding-agent's Ctrl+X handler reaches, so a draft copy answering this
+	 * method answers exactly the copies that key performs.
+	 */
+	copyActiveSelectionToClipboard(this: unknown): Promise<boolean>;
+	/**
+	 * Pi's injected native clipboard (`tui-alt-screen.js:1236`). Present when the
+	 * host app wired one — it knows about macOS Terminal.app, tmux without OSC 52
+	 * passthrough and WSL, where a bare OSC 52 write reports success and leaves
+	 * the clipboard empty. Returns true on success, or a message to show.
+	 */
+	copySelection?: (text: string) => boolean | string | Promise<boolean | string>;
+	/**
+	 * Pi 0.84.4's select-without-copy state. The hint reads it to decide
+	 * whether a selection is waiting for the copy key or was already copied on
+	 * release.
+	 */
+	getCopyOnSelect(this: unknown): boolean;
+	/**
+	 * The text Pi's copies read, undefined with no selection. The hint counts this
+	 * rather than rebuilding it, so whatever another extension does to that text
+	 * (pi-tidy takes its frames out) is in the number.
+	 */
+	getActiveSelectionText(this: unknown): string | undefined;
+	handleViewportInput(this: unknown, data: string): { consume: boolean } | undefined;
+	flash(this: unknown, message: string, durationMs?: number): void;
+	hasOverlay(this: unknown): boolean;
+	/**
+	 * `TuiAltScreen.routeWheel(event)` (`tui-alt-screen.js:375`). `event` is
+	 * `parseWheelEvent`'s output — `{ direction: -1 | 1, x, y }`, zero-based —
+	 * and the method returns nothing.
+	 */
+	routeWheel(this: unknown, event: WheelEventLike): void;
+	/**
+	 * `TuiBase.requestRender(force = false)` (`tui.js:495`), inherited by
+	 * `TuiAltScreen` and public. The only method here this module calls rather
+	 * than patches — see `capabilities.ts`.
+	 */
+	requestRender(this: unknown, force?: boolean): void;
+	previousScreen?: readonly string[];
+	// Not probed capabilities (see capabilities.ts): plain instance fields
+	// this module only ever reads.
+	currentLayout?: { root: BoxLike };
+	/**
+	 * `TuiAltScreen.selectionAnchor` / `.selectionFocus` (`tui-alt-screen.js:45`).
+	 * Plain instance fields, which Pi assigns and clears throughout its own
+	 * selection handling; the range delete clears them the same way once the text
+	 * they described is gone.
+	 */
+	selectionAnchor?: unknown;
+	selectionFocus?: unknown;
+	/**
+	 * `TuiBase.terminal` (`tui.js:101`); `rows` is a getter on it, and `write` is
+	 * how `copyActiveSelectionToClipboard` reaches the clipboard — it emits OSC 52
+	 * through the terminal rather than through any renderer method.
+	 */
+	terminal?: { rows?: number; write?: (data: string) => void };
+	/**
+	 * How many lines one notch moves, `max(1, options.wheelScrollLines ?? 1)`
+	 * (`tui-alt-screen.js:73`). Read so the editor scrolls by the same amount
+	 * the transcript would have.
+	 *
+	 * Legacy fallback only: Pi 1.4 moved this into a private accelerator and now
+	 * hands the finished line count to `routeWheel` as its second argument, so the
+	 * field is undefined there and `fullscreenWheelScrollLines` arrives with it.
+	 */
+	wheelScrollLines?: number;
+};
+
+/**
+ * Repaints go through the receiver, not through a callback the caller supplies.
+ *
+ * The renderer these patches run inside is the thing that needs to repaint, and
+ * `TuiAltScreen` calls `this.requestRender()` all through its own mouse handling
+ * for exactly this. Routing it back out to the extension instead made the hint
+ * depend on whatever repaint path the extension happened to own — which, until
+ * this was fixed, was the footer's, so with `features.statusLine` off the
+ * pending hint never appeared until some unrelated frame came along. The hint
+ * lives on the editor's top rule; it was never the footer's to schedule.
+ */
+export type InstallMouseDeps = {
+	getConfig: () => PolishedTuiConfig;
+};
+
+/** Logged at most once per process — see `disabledFeatureWarning`. */
+let hasWarned = false;
+let hasWarnedAboutExternalLayer = false;
+
+/**
+ * The live renderer the hint reads. `installMouse` receives only the
+ * prototype, so the instance is captured here from the first patched call
+ * that sees one — `handleViewportInput` sees every key and mouse event, and
+ * repaints ride Pi's own `requestRender`, so the hint is never more than one
+ * input away from the current renderer.
+ */
+let activeReceiver: MouseCapablePrototype | undefined;
+
+/**
+ * Reader for the derived selection hint of whichever `installMouse` call is
+ * currently active, mirroring `pasteExpandHintText`'s pattern in
+ * `../paste-collapse.ts`. `ui.ts` composes this with the paste hint on every
+ * render; there is nothing to wire when no mouse install is active.
+ *
+ * The hint is computed on demand from the live renderer, never cached:
+ * "selected, ctrl+x to copy" is true exactly while Pi is not auto-copying
+ * and something is actually selected. The character count asks the same two
+ * paths the copy key itself would, in the same order, so the hint's promise and
+ * the clipboard's bytes stay in agreement.
+ */
+let activeHint: { getConfig: () => PolishedTuiConfig; bufferCopy: boolean } | undefined;
+
+export function activeSelectionHintText(): string | null {
+	if (!activeHint || !activeReceiver) return null;
+	const { getConfig, bufferCopy } = activeHint;
+	try {
+		// Pi auto-copies on release; a selection that is already on the
+		// clipboard needs no hint. `getCopyOnSelect()` is the live value, so a
+		// setting flipped at runtime flips the hint with it.
+		if (activeReceiver.getCopyOnSelect()) return null;
+		const bounds = activeReceiver.getSelectionBounds();
+		if (!bounds) return null;
+		const draft = bufferCopy
+			? editorTextForSelection(activeReceiver, getConfig(), bounds)
+			: undefined;
+		const text = draft ?? activeReceiver.getActiveSelectionText();
+		if (text === undefined) return null;
+		return selectionHintText(
+			text.length,
+			copyKeyText(),
+			// An editor selection cannot grow past the visible window — there is
+			// no drag-scroll — so the hint for one points at the external editor,
+			// the way to act on the whole draft. "" (unbound) shows no suffix.
+			draft !== undefined ? keyTextFor(EXTERNAL_EDITOR_KEYBINDING) : undefined,
+			externalEditorName(),
+		);
+	} catch {
+		// The renderer is best effort; a receiver that has moved on offers no
+		// hint rather than breaking the editor's top rule.
+		return null;
+	}
+}
+
+/**
+ * The rendered name of the copy key, for the hint. `app.message.copy` is what
+ * Pi 0.84.4's Ctrl+X path is bound to (see `handleCopyCommand` in
+ * interactive-mode.ts), and the registry resolves a user rebind so the hint
+ * always quotes the key that really copies.
+ */
+function copyKeyText(): string {
+	return keyTextFor(COPY_KEYBINDING);
+}
+
+/**
+ * The "ctrl+g to edit in $EDITOR" hint while the draft outgrows the box.
+ *
+ * An editor selection cannot grow past the visible window — there is no
+ * drag-scroll — so when the draft has more visual rows than the box shows,
+ * some of it is unreachable by mouse no matter how you drag. That is exactly
+ * when the external editor is the way to act on the whole draft, so the hint
+ * is offered whenever the draft outgrows the box, not only while a selection
+ * is live. Refreshed on every `handleViewportInput` call (keystrokes and
+ * mouse events both land there), read by `ui.ts` when nothing else owns the
+ * right end of the editor's top rule.
+ */
+let externalEditorHint: string | null = null;
+
+export function externalEditorHintText(): string | null {
+	return externalEditorHint;
+}
+
+function refreshExternalEditorHint(
+	receiver: MouseCapablePrototype,
+	config: PolishedTuiConfig,
+): void {
+	externalEditorHint = null;
+	try {
+		const viewport = activeEditorViewport(receiver, config);
+		if (!viewport) return;
+		const visualRows = editorVisualRowCount(viewport.editor);
+		if (visualRows > viewport.viewport.contentRows) {
+			externalEditorHint = `${keyTextFor(EXTERNAL_EDITOR_KEYBINDING)} to edit in ${
+				externalEditorName() ?? "$EDITOR"
+			}`;
+		}
+	} catch {
+		// Best effort: an editor this module cannot read offers no hint.
+	}
+}
+
+/**
+ * Writes the draft's own text to the clipboard for a selection that lies inside
+ * the input box, and reports whether it did — `false` means this selection was
+ * not the editor's and Pi's own copy must run instead.
+ *
+ * This is the one place in the module that builds clipboard bytes rather than
+ * letting predecessor build them, and it is deliberate: Pi copies *rendered*
+ * rows, so a selection in the input box picks up the rail glyph, the padding
+ * the frame fills each row out to, and a newline wherever the draft happened to
+ * wrap. None of that is in the draft. The bytes go out the same way Pi's own
+ * copy sends them — OSC 52 through `terminal.write`, see
+ * `copyActiveSelectionToClipboard` in
+ * `node_modules/@earendil-works/pi-tui/dist/tui-alt-screen.js` — so nothing
+ * downstream can tell the two copies apart.
+ *
+ * The flash is gated on `copyNotice` at the write itself, exactly once — Pi's
+ * own copy flashes unconditionally, so this check is the whole notice path for
+ * a clean copy.
+ */
+function editorTextForSelection(
+	receiver: MouseCapablePrototype,
+	config: PolishedTuiConfig,
+	bounds: SelectionBounds,
+): string | undefined {
+	try {
+		// An overlay is composited over a layout that still contains the editor,
+		// so without this a selection dropped on a dialog would be read as text
+		// from the draft hidden behind it. Both callers ask it, or the hint could
+		// count one text while the copy sends another.
+		if (receiver.hasOverlay()) return undefined;
+		return editorSelectionTextFor(receiver, config, bounds);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Put text on the clipboard the way Pi does.
+ *
+ * Pi injects a native implementation when the host wired one; a bare OSC 52 write
+ * reports success while leaving the clipboard untouched in the places that
+ * implementation exists for. The terminal write stays as the fallback for a build
+ * that injects nothing — which is exactly what Starline did before this existed —
+ * so a copy still lands somewhere rather than being dropped.
+ */
+async function writeSelectionToClipboard(
+	receiver: MouseCapablePrototype,
+	text: string,
+	config: PolishedTuiConfig,
+): Promise<boolean> {
+	const copy = receiver.copySelection;
+	if (typeof copy === "function") {
+		try {
+			const result = await copy.call(receiver, text);
+			if (result === true) {
+				if (config.mouse.copyNotice) receiver.flash("Copied!");
+				return true;
+			}
+			// A string is Pi's own failure message. The terminal write below is
+			// still worth trying; only the flash is skipped when nothing landed.
+		} catch {
+			// Fall through to the terminal write.
+		}
+	}
+	const write = receiver.terminal?.write;
+	if (typeof write !== "function") return false;
+	write.call(receiver.terminal, `\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`);
+	if (config.mouse.copyNotice) receiver.flash("Copied!");
+	return true;
+}
+
+async function copyEditorSelection(
+	receiver: MouseCapablePrototype,
+	config: PolishedTuiConfig,
+): Promise<boolean> {
+	try {
+		const bounds = receiver.getSelectionBounds();
+		if (!bounds) return false;
+		const text = editorTextForSelection(receiver, config, bounds);
+		// undefined is "not the editor's"; "" is the editor's and empty, which is
+		// still ours to answer — falling through would have Pi copy the rail out
+		// of a blank row.
+		if (text === undefined) return false;
+		if (text.length === 0) return true;
+		return await writeSelectionToClipboard(receiver, text, config);
+	} catch {
+		// Reading the editor and the layout is best effort. Anything this trips
+		// over means Pi's own copy should run.
+		return false;
+	}
+}
+
+/**
+ * Whether `data` is the backspace or delete the range delete acts on.
+ *
+ * The question is asked of Pi's own keybinding registry, against the two
+ * bindings Pi's editor itself dispatches on (`editor.js:599-606`), so a user who
+ * has rebound either gets the key they bound rather than a hardcoded byte. A
+ * registry that disagrees — this repo has two copies of pi-tui, though
+ * production resolves both to Pi's, see `keyTextFor` in `key-text.ts` — makes
+ * this return false, which falls through to Pi's own one-character delete. That
+ * is the safe direction to be wrong in.
+ *
+ * ctrl+c and ctrl+d are refused outright, before the registry is consulted at
+ * all. `tui.editor.deleteCharForward` binds `ctrl+d` by default, and ctrl+c and
+ * ctrl+d are Pi's interrupt and exit chords; consuming either because a
+ * selection happens to be live would break a global key to save a keystroke.
+ */
+function isRangeDeleteKey(data: unknown): boolean {
+	if (typeof data !== "string" || data.length === 0) return false;
+	if (data === CTRL_C || data === CTRL_D) return false;
+	try {
+		const keybindings = getKeybindings();
+		return (
+			keybindings.matches(data, "tui.editor.deleteCharBackward") ||
+			keybindings.matches(data, "tui.editor.deleteCharForward")
+		);
+	} catch {
+		// A build that has moved the registry is one where backspace keeps its
+		// ordinary meaning; it is never a reason to break a keystroke.
+		return false;
+	}
+}
+
+/**
+ * Removes the draft text a live editor selection covers, and clears the
+ * selection that described it.
+ *
+ * Returns false for every selection that is not the input box's, which leaves
+ * the key to Pi and an ordinary backspace deleting one character.
+ */
+function deleteSelectedRange(receiver: MouseCapablePrototype, config: PolishedTuiConfig): boolean {
+	try {
+		if (!config.editorClickCursor) return false;
+		// The same overlay question the rest of this feature asks: a selection
+		// dropped on a dialog must not delete the draft behind it.
+		if (receiver.hasOverlay()) return false;
+		const bounds = receiver.getSelectionBounds();
+		if (!bounds) return false;
+		if (!deleteEditorSelection(receiver, config, bounds)) return false;
+		// The highlight described text that is gone. Pi clears these two fields
+		// itself all through its own selection handling; leaving them set would
+		// paint a selection over whatever moved up to fill the gap.
+		receiver.selectionAnchor = undefined;
+		receiver.selectionFocus = undefined;
+		return true;
+	} catch {
+		// Driving the editor is best effort. Anything this trips over means the
+		// key was an ordinary backspace.
+		return false;
+	}
+}
+
+/**
+ * Installs the draft copy on Pi 0.84.4's public copy entry, and the derived
+ * selection hint.
+ *
+ * `editorBufferCopy` sits in front of `copyActiveSelectionToClipboard` — the
+ * method coding-agent's Ctrl+X handler reaches (`handleCopyCommand` with
+ * `preferSelection`) — so it answers exactly the copies that key performs.
+ *
+ * `selectionHint` owns no state at all: it records the config reader and the
+ * draft-copy flag so `activeSelectionHintText()` can derive the hint on demand
+ * from the live renderer. With the draft copy off, the clipboard is Pi's own
+ * bytes, exactly as before.
+ */
+function installCopying(
+	prototype: MouseCapablePrototype,
+	deps: InstallMouseDeps,
+	features: ReadonlySet<MouseFeature>,
+): () => void {
+	const bufferCopy = features.has("editorBufferCopy");
+	const rangeDelete = features.has("editorClickToCaret");
+	const hint = features.has("selectionHint");
+	if (hint) activeHint = { getConfig: deps.getConfig, bufferCopy };
+
+	const cleanups: Array<() => void> = [];
+
+	// Only installed when the feature that answers `copyActiveSelectionToClipboard`
+	// is on. With just `editorClickToCaret` or `selectionHint` the method is
+	// not ours to touch, and a Pi that has moved it must not make this install
+	// throw.
+	if (bufferCopy) {
+		cleanups.push(
+			installPrototypePatch(
+				prototype,
+				"copyActiveSelectionToClipboard",
+				"mouse-copy",
+				async ({ predecessor, receiver, args }) => {
+					const typedReceiver = receiver as MouseCapablePrototype;
+					const config = deps.getConfig();
+					if (await copyEditorSelection(typedReceiver, config)) return true;
+					return Reflect.apply(predecessor, receiver, args);
+				},
+			),
+		);
+	}
+
+	if (!hint && !rangeDelete) {
+		return () => {
+			for (const cleanup of cleanups) cleanup();
+		};
+	}
+
+	cleanups.push(
+		installPrototypePatch(
+			prototype,
+			"handleViewportInput",
+			"mouse-viewport-input",
+			({ predecessor, receiver, args }) => {
+				const data = args[0];
+				const typedReceiver = receiver as MouseCapablePrototype;
+				// Keystrokes and mouse events both land here, so this is the one
+				// place that sees every draft change; keep the outgrew-the-box
+				// hint current with it, and keep the selection hint's renderer
+				// reference pointed at the live instance.
+				activeReceiver = typedReceiver;
+				refreshExternalEditorHint(typedReceiver, deps.getConfig());
+				// ---- Backspace and delete, `editorClickToCaret`'s. ------------
+				//
+				// Range delete consumes the key only when it really removed
+				// something; every other backspace falls through and goes on
+				// deleting one character, which is the behaviour it must not
+				// break. `isRangeDeleteKey` refuses ctrl+c and ctrl+d outright,
+				// so Pi's interrupt and exit chords can never be swallowed by
+				// this branch.
+				if (rangeDelete && isRangeDeleteKey(data)) {
+					if (deleteSelectedRange(typedReceiver, deps.getConfig())) {
+						// Pi's `handleInput` returns as soon as a listener consumes,
+						// so the focused editor never sees the key and Pi never
+						// reaches its own `requestImmediateRender` (`tui.js:620`).
+						// Redrawing the changed draft is this branch's job.
+						typedReceiver.requestRender();
+						return { consume: true };
+					}
+				}
+				return Reflect.apply(predecessor, receiver, args);
+			},
+		),
+	);
+
+	return () => {
+		for (const cleanup of cleanups) cleanup();
+	};
+}
+
+/**
+ * A left-button press: not a release, not a drag, not another button.
+ *
+ * Pi's own handler returns immediately unless `(button & 3) === 0`, treats
+ * `release` as the end of a drag and bit 32 as motion during one. Only the
+ * press opens a selection, so only the press is the one this feature may take
+ * instead.
+ *
+ * Bit 64 is excluded too, even though `handleInput` peels wheel reports off
+ * before this method is reached (`parseWheelEvent` claims anything with bit 64
+ * and a direction of 0 or 1): a notch of scroll is never a caret move, and
+ * depending on a dispatch order in a file this package does not own is how the
+ * old click-to-expand patch broke.
+ *
+ * The shape is checked rather than assumed — this runs on whatever Pi passes,
+ * and a malformed event must fall through, never throw.
+ */
+function isLeftButtonPress(event: unknown): event is MouseEventLike {
+	if (typeof event !== "object" || event === null) return false;
+	const candidate = event as Partial<MouseEventLike>;
+	if (typeof candidate.button !== "number") return false;
+	if (typeof candidate.x !== "number" || typeof candidate.y !== "number") return false;
+	if (candidate.release) return false;
+	if ((candidate.button & (MOTION_BIT | WHEEL_BIT)) !== 0) return false;
+	return (candidate.button & BUTTON_MASK) === LEFT_BUTTON;
+}
+
+/**
+ * Puts the caret where a press landed, when the press landed in the input box.
+ *
+ * Nothing is consumed: the press goes on to Pi, which drops its selection
+ * anchor there exactly as it always did, so a drag from that point still
+ * highlights and still copies. That is also what pays for the repaint — Pi's
+ * own press branch ends in `requestRender()` unconditionally
+ * (`tui-alt-screen.js:699`), so this feature never has to ask for one itself,
+ * and `requestRender` is correspondingly absent from its requirements.
+ */
+function moveCaretForPress(
+	receiver: MouseCapablePrototype,
+	event: unknown,
+	deps: InstallMouseDeps,
+): void {
+	try {
+		const config = deps.getConfig();
+		if (!config.editorClickCursor) return;
+		if (!isLeftButtonPress(event)) return;
+		// Pi resolves no scroll view while an overlay is up, so neither does this
+		// — a click on a dialog must not move a caret in the box behind it.
+		if (receiver.hasOverlay()) return;
+		moveEditorCaretTo(receiver, config, event.x, event.y);
+	} catch {
+		// Moving the caret is a best-effort read of Pi's internals and of an
+		// editor this module did not necessarily build. Anything it trips over
+		// means this press was an ordinary press.
+	}
+}
+
+/**
+ * Installs `editorClickToCaret`'s press half on `handleSelectionMouseEvent`.
+ *
+ * The caret moves if the press was inside the input box, and the press is
+ * never consumed: it goes on to Pi, which drops its selection anchor there
+ * exactly as it always did, so a drag from that point still highlights and
+ * still copies.
+ */
+function installSelectionMouse(
+	prototype: MouseCapablePrototype,
+	deps: InstallMouseDeps,
+): () => void {
+	return installPrototypePatch(
+		prototype,
+		"handleSelectionMouseEvent",
+		"mouse-selection-event",
+		({ predecessor, receiver, args }) => {
+			moveCaretForPress(receiver as MouseCapablePrototype, args[0], deps);
+			return Reflect.apply(predecessor, receiver, args);
+		},
+	);
+}
+
+/**
+ * The shape `parseWheelEvent` produces, checked rather than assumed — this runs
+ * on whatever Pi hands `routeWheel`, and anything unrecognised must fall
+ * through to Pi's own routing, never throw.
+ */
+function isWheelEvent(event: unknown): event is WheelEventLike {
+	if (typeof event !== "object" || event === null) return false;
+	const candidate = event as Partial<WheelEventLike>;
+	return (
+		typeof candidate.direction === "number" &&
+		typeof candidate.x === "number" &&
+		typeof candidate.y === "number"
+	);
+}
+
+/**
+ * Scrolls the input box for this notch, or reports that the notch was not the
+ * input box's — in which case Pi routes it as it always did.
+ *
+ * Pi does not scroll the editor: the editor's `scrollOffset` is re-derived from
+ * the caret on every render, pulled back whenever the caret would fall outside
+ * the visible window (`components/editor.js:392-401`). So a scroll here is an
+ * offset *and* a caret move, which is what `scrollEditorBy` does — the same
+ * function that has been in daily use since pi-powerline-footer, so a notch
+ * behaves the way it always has.
+ *
+ * The window it scrolls within is Pi's own `max(5, rows * 0.3)`, taken from the
+ * terminal rather than from the box's rect: the rect includes Starline's border,
+ * padding and filler rows, and guessing how many of those there are would put the
+ * boundary in the wrong place. Without a row count there is nothing to compute
+ * it from, so the notch falls through.
+ */
+/**
+ * How many lines one notch moves.
+ *
+ * Pi 1.4 works this out itself and hands it over: `routeWheel(event, delta)`, where
+ * the delta already carries the direction, `fullscreenWheelScrollLines` and the
+ * alt-wheel multiplier. Older builds passed only the event and left the caller to
+ * read `wheelScrollLines` off the instance — a field that moved into a private
+ * accelerator on 1.4 — so that reading is now only the fallback it looks like.
+ */
+function wheelLines(
+	event: WheelEventLike,
+	wheelDelta: unknown,
+	receiver: MouseCapablePrototype,
+): number {
+	if (typeof wheelDelta === "number" && Number.isFinite(wheelDelta) && wheelDelta !== 0) {
+		return wheelDelta;
+	}
+	return event.direction * Math.max(1, receiver.wheelScrollLines ?? 1);
+}
+
+function scrollEditorForWheel(
+	receiver: MouseCapablePrototype,
+	event: unknown,
+	wheelDelta: unknown,
+	deps: InstallMouseDeps,
+): boolean {
+	try {
+		if (!deps.getConfig().mouse.wheelRouting) return false;
+		if (!isWheelEvent(event)) return false;
+		// An overlay is composited over a layout that still contains the editor,
+		// so the box is still "under" a pointer aimed at the dialog on top of it.
+		if (receiver.hasOverlay()) return false;
+		const editor = activeEditor();
+		if (!editor) return false;
+		const rows = receiver.terminal?.rows;
+		if (typeof rows !== "number") return false;
+		if (
+			wheelTarget(receiver.currentLayout?.root, editor.component, event.x, event.y) !== "editor"
+		) {
+			return false;
+		}
+		const lines = wheelLines(event, wheelDelta, receiver);
+		return scrollEditorBy(editor.scrollable, lines, rows);
+	} catch {
+		// Routing is a best-effort read of Pi's internals and of an editor this
+		// module did not necessarily build. Anything it trips over means this
+		// notch was the transcript's.
+		return false;
+	}
+}
+
+/**
+ * Installs `editorWheelScroll` on `routeWheel`.
+ *
+ * A thin wrapper with one job: a notch that landed on a draft taller than the
+ * input box scrolls the box and is consumed; everything else calls through and
+ * scrolls the transcript exactly as before. "Everything else" includes a notch
+ * over the transcript, a notch over an overlay, a draft that fits entirely, an
+ * editor this module cannot read, and `mouse.wheelRouting` being off.
+ *
+ * Reaching the top or bottom of a draft that *does* scroll is deliberately not
+ * in that list: the notch stays with the box. Chaining on to the transcript at
+ * the boundary would make the box feel like it slipped out from under the
+ * pointer — see `editor-scroll.ts`.
+ */
+function installEditorWheelScroll(
+	prototype: MouseCapablePrototype,
+	deps: InstallMouseDeps,
+): () => void {
+	return installPrototypePatch(
+		prototype,
+		"routeWheel",
+		"mouse-wheel",
+		({ predecessor, receiver, args }) => {
+			const typedReceiver = receiver as MouseCapablePrototype;
+			if (!scrollEditorForWheel(typedReceiver, args[0], args[1], deps)) {
+				return Reflect.apply(predecessor, receiver, args);
+			}
+			// Pi's own `routeWheel` repaints at the end of every notch; consuming
+			// the event means reaching that repaint is now this wrapper's job.
+			typedReceiver.requestRender();
+			return undefined;
+		},
+	);
+}
+
+/**
+ * Probes Pi, warns once about whatever this build cannot support, and
+ * installs the mouse features that are available. Returns a disposer that
+ * removes every patch this call installed.
+ */
+export function installMouse(prototype: object, deps: InstallMouseDeps): () => void {
+	// Another extension may already own this prototype. Two layers answering the
+	// same event is worse than either alone — every notch would scroll twice, every
+	// click would move the caret twice, every copy would write the clipboard twice
+	// — so this one stands down and says why. The selection-marker cleanup above is
+	// a render pass, not mouse input, and stays installed.
+	const external = externalMouseLayer();
+	if (external) {
+		if (!hasWarnedAboutExternalLayer) {
+			hasWarnedAboutExternalLayer = true;
+			console.warn(
+				`[starline] ${external.name} owns Pi's mouse layer, so Starline's mouse features are off — two layers would handle every event twice. Wheel-over-draft, click-to-caret, clean copies and the selection hint come from that extension instead.`,
+			);
+		}
+		// The pointer shape handles no event, it only watches where moves land,
+		// so it cannot double up with another layer and stays on. The bubble's
+		// outside-click dismissal is the same kind of observer.
+		const externalCleanups = [
+			installCursorMarkerDedupe(prototype),
+			installPointerShape(prototype),
+			installPillBubbleDismiss(),
+		];
+		return () => {
+			for (const cleanup of externalCleanups) cleanup?.();
+		};
+	}
+
+	const available = probeCapabilities(prototype);
+	const enabled = enabledFeatures(available);
+
+	const warning = disabledFeatureWarning(enabled);
+	if (warning && !hasWarned) {
+		hasWarned = true;
+		console.warn(warning);
+	}
+
+	const typedPrototype = prototype as MouseCapablePrototype;
+	const cleanups: Array<() => void> = [];
+	// Frame-free selection is deliberately not installed, and is not a feature
+	// in `capabilities.ts` either. It rewrote the clipboard text to drop a tool
+	// box's border, which meant *inferring* where a frame was from the rendered
+	// rows — and a frame is not a structural concept in Pi. It is a visual
+	// convention `pi-toolbox` paints, so every discriminator (rule-capped
+	// edges, `setExpanded`, blank-row trimming, verticals) was a guess that a
+	// new component could falsify: `BashExecutionComponent` is rule-capped and
+	// expandable and draws no frame, so any box-drawn table inside bash output
+	// lost its borders.
+	//
+	// pi-tidy paints those frames, so it knows their shapes and takes them out of
+	// Pi's selection text itself. Starline's narrower successor to this feature moved
+	// there in 0.12.
+	if (
+		enabled.has("selectionHint") ||
+		enabled.has("editorBufferCopy") ||
+		enabled.has("editorClickToCaret")
+	) {
+		cleanups.push(installCopying(typedPrototype, deps, enabled));
+	}
+	if (enabled.has("editorClickToCaret")) {
+		cleanups.push(installSelectionMouse(typedPrototype, deps));
+	}
+	if (enabled.has("editorWheelScroll")) {
+		cleanups.push(installEditorWheelScroll(typedPrototype, deps));
+	}
+	// Not a feature and not gated on the table above: Pi's cursor marker leaks into
+	// selection slices on every build that paints a selection, and this only removes
+	// the duplicates. See mouse/cursor-marker.ts for the upstream issue.
+	const dedupe = installCursorMarkerDedupe(typedPrototype);
+	if (dedupe) cleanups.push(dedupe);
+	// Not in the capability table either: it is part of the clickable pills, which
+	// need Pi's component mouse events, and a Pi without `handleMouseEvent` has
+	// none — no pills to hover, so nothing to warn about. See mouse/pointer-shape.ts.
+	const pointer = installPointerShape(typedPrototype);
+	if (pointer) cleanups.push(pointer);
+	// The other reader of the same patch: an open bubble closes when a press lands
+	// outside it. See mouse/bubble-dismiss.ts.
+	if (pointer) cleanups.push(installPillBubbleDismiss());
+
+	if (cleanups.length === 0) return () => {};
+	return () => {
+		externalEditorHint = null;
+		activeReceiver = undefined;
+		activeHint = undefined;
+		for (const cleanup of cleanups) cleanup();
+	};
+}

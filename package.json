@@ -1,0 +1,11 @@
+{
+  "name": "pi-red-panda",
+  "version": "1.0.0",
+  "description": "Unified Red Panda theme pack integrating built-in pi-starline statusline and pi-tidy tool folding with startup branding and custom fonts.",
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  }
+}
