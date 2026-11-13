@@ -46,6 +46,56 @@ const jiti = createJiti(__filename, {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal('nope' in (raw.features ?? {}), false);
 
+  // Missing file returns defaults safely
+  const missing = path.join(dir, 'does-not-exist.json');
+  const missingConfig = config.loadConfig(missing);
+  assert.ok(missingConfig && missingConfig.pill);
+  assert.equal(missingConfig.features.statusLine, true);
+
+  // Corrupt file falls back to defaults for loadConfig, but throws for mutate
+  const corrupt = path.join(dir, 'corrupt.json');
+  fs.writeFileSync(corrupt, '{ bad json', 'utf8');
+  const corruptConfig = config.loadConfig(corrupt);
+  assert.ok(corruptConfig && corruptConfig.pill);
+  assert.throws(() => config.saveUiFeaturesPatch({ editor: false }, corrupt));
+
+  // Legacy fixedEditor settings migration
+  const legacyFile = path.join(dir, 'legacy.json');
+  fs.writeFileSync(legacyFile, JSON.stringify({ fixedEditor: { enabled: true, mouseScroll: false } }), 'utf8');
+  const migrated = config.loadConfig(legacyFile);
+  assert.equal(migrated.mouse.enabled, true);
+  assert.equal(migrated.mouse.wheelRouting, false);
+
+  // Round-trip other patches
+  config.saveColorSourcesPatch({ starship: 'terminal' }, file);
+  assert.equal(config.loadConfig(file).colorSources.starship, 'terminal');
+
+  config.saveIconsModePatch('nerd', file);
+  assert.equal(config.loadConfig(file).icons.mode, 'nerd');
+
+  config.saveContextStylePatch('gauge', file);
+  assert.equal(config.loadConfig(file).contextStyle, 'gauge');
+
+  config.saveContextThresholdsPatch({ warning: 85 }, file);
+  assert.equal(config.loadConfig(file).contextThresholds.warning, 85);
+
+  config.savePillSegmentsPatch(['model', 'git'], file);
+  assert.deepEqual(config.loadConfig(file).pill.segments, ['model', 'git']);
+
+  config.saveGitBranchPatch({ maxLength: 15 }, file);
+  assert.equal(config.loadConfig(file).git.branch.maxLength, 15);
+
+  config.saveExtensionStatusPlacement('customExt', 'right', file);
+  assert.equal(config.getExtensionStatusPlacement(config.loadConfig(file), 'customExt'), 'right');
+
+  config.saveExtensionStatusColorMode('customExt', 'themed', file);
+  assert.equal(config.getExtensionStatusColorMode(config.loadConfig(file), 'customExt'), 'themed');
+
+  config.saveMousePatch({ enabled: true, copyNotice: true }, file);
+  const mouseConfig = config.loadConfig(file).mouse;
+  assert.equal(mouseConfig.enabled, true);
+  assert.equal(mouseConfig.copyNotice, true);
+
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('PASS: feature, rainbow and path-depth config round-trip');
 })().catch(error => { console.error(error); process.exitCode = 1; });
