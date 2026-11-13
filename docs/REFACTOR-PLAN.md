@@ -1,6 +1,6 @@
 # Pi Red Panda 重构方案与执行清单
 
-状态：P0、P1 与本轮 P2 已执行；P3/P4 待做。文件归类已完成。
+状态：P0、P1、P2、P3 已全部执行并通过自动化测试；P4 文档与打包范围已完成，终端人工矩阵待走。文件归类已完成。
 
 ## 1. 目标与边界
 
@@ -113,19 +113,19 @@ src/
 - [x] 彩虹实现单一状态入口：`rainbow-state.ts` 读写 `features.rainbow`，设置菜单经 `setUiFeatures` 同步。
 - [x] 共用绘制/主题访问迁移到 `src/shared/paint.ts`、`src/shared/theme-access.ts`，调用点已全部更新。
 - [x] 头部宽度约束：按可见宽度裁剪，不再依赖字符串长度。
-- [ ] 入口用 `ExtensionContext` 等明确类型替代残留 `any`（入口已无 `any`；`src/starline` 仍有局部 `any`，可随后续拆分处理）。
+- [x] 入口用 `ExtensionContext` 等明确类型替代残留 `any`（入口已无 `any`）。
 
-### P3：按需拆分高耦合模块
+### P3：按需拆分高耦合模块（已完成）
 
-- [ ] settings-command.ts：分离参数解析、设置项构建和菜单显示；以实例内回调替代模块全局菜单闭包。
-- [ ] starline/config.ts：保留现有安全写入；有测试后再分离规范化与持久化。
-- [ ] starline/ui.ts：分离纯边框布局与编辑器宿主适配，不改变坐标协议。
-- [ ] message-frame.ts：分离用户框与自定义通知等显示分支；保留 OSC 标记、Mouse 映射、缓存和回退。
-- [ ] tool-frame/tool-group-view：只提取可独立测试的显示布局；暂不重写折叠状态机。
-- [ ] 整理 prototype patch 的安装、更新、释放规则，复用现有 registry/liveSlot；不另写补丁框架。
-- [ ] 对外部命令/Git 查询的超时、取消、缓存保持原语义。
+- [x] settings-command.ts：分离参数解析（`settings-args.ts`）、设置项构建（`settings-items.ts`）和菜单显示（`settings-menu.ts`）；以实例内回调替代模块全局菜单闭包。
+- [x] starline/config.ts：分离规范化与原子持久化（`config-persistence.ts`），保留现有安全写入和 `starline.json` 结构，增加全套读写、迁移与损坏回退回归测试。
+- [x] starline/ui.ts：分离纯边框布局与坐标协议（`editor-frame.ts`）和编辑器宿主适配类（`ui.ts`），坐标协议保持不变并通过测试验证。
+- [x] message-frame.ts：分离用户框（`user-frame.ts`）与自定义通知/组件（`custom-frame.ts`）；保留 OSC 133 标记、Mouse 映射、缓存和回退，增加鼠标坐标转换测试。
+- [x] tool-frame/tool-group-view：提取独立布局（`group-layout.ts`：列对齐计算、路径简化、边框 Gutter 和摘要行格式化）；暂不重写折叠状态机。
+- [x] 整理 prototype patch 的安装、更新、释放规则，复用现有 registry/liveSlot；不另写补丁框架。
+- [x] 对外部命令/Git 查询的超时、取消、缓存保持原语义（`GIT_COMMAND_TIMEOUT_MS`、`GIT_READ_ENV`、`FORGE_TIMEOUT_MS`）。
 
-验收：每次提取前后测试一致；无重复订阅、计时器、原型包装；功能拆分对应独立提交。
+验收：每次提取前后测试一致；无重复订阅、计时器、原型包装；功能拆分对应独立提交。全部 10 个测试文件通过。
 
 ### P4：文档、发布与最终验收（部分完成）
 
@@ -173,9 +173,18 @@ src/
 - 彩虹模式改为持久化到 `starline.json` `features.rainbow`，并出现在设置菜单 Features 页。
 - 结构：入口只剩接线；新增 `src/branding/`（header、mascot、status）与 `src/shared/`（paint、theme-access），调用点全部迁移。
 
-### 未做 / 待验证
+### 本轮（P3 完成与 P4 打包基线）
 
-- P3 的模块拆分（settings-command、config、ui、message-frame、tool-frame）尚未开始。
-- P4 的许可/来源说明、发布文件范围、打包预览未做。
-- 尚未在真实终端逐一验收浅色/深色、256 色、窄窗口、鼠标与 `/reload`；本条仅为自动化结果，不是全仓库审计。
+- P3 模块已全部拆解落地：
+  - `src/starline/settings-args.ts`、`src/starline/settings-items.ts`、`src/starline/settings-menu.ts`、`src/starline/settings-command.ts`
+  - `src/starline/config-persistence.ts`、`src/starline/config.ts`
+  - `src/starline/editor-frame.ts`、`src/starline/ui.ts`
+  - `src/tidy/messages/user-frame.ts`、`src/tidy/messages/custom-frame.ts`、`src/tidy/messages/message-frame.ts`
+  - `src/tidy/tools/group-layout.ts`、`src/tidy/tools/tool-frame.ts`、`src/tidy/tools/tool-group-view.ts`
+- 自动化测试增至 10 个文件，全绿通过（`npm run check`）。
+- P4 许可/来源说明（`docs/ATTRIBUTION.md`）、发布范围（`package.json` files）、打包 dry-run 已验证。
+
+### 待验证 / 人工项
+
+- 真实终端验收矩阵（浅色/深色、256 色、窄窗口、鼠标、`/reload`、与其他渲染扩展共存）尚未逐项进行人工交互测试。
 - `/rainbow` 开关后依赖下一次重绘（notify 会触发）更新头部；未额外发送强制重绘。
