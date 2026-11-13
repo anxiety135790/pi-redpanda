@@ -26,10 +26,10 @@ const MouseRegion: MouseRegionConstructor =
 import { toolKindIcon } from "../draw/icons.ts";
 import { canCopyText, copyText } from "../clipboard.ts";
 import { COPIED_MS, chipLabels, repaintChip, ruleCodeToken, ruleRows, RULE_GLYPH, type ChipSpan, type CodeBlock, type CodeBlockOptions, type CodeBlocks } from "./code-blocks.ts";
-import { paint } from "../draw/paint.ts";
+import { paint } from "../../shared/paint.ts";
 import { tidyEnabled } from "../live.ts";
 import { claimHover, hoverBand, isRowHovered, requestHoverRender } from "../hover.ts";
-import { getTheme, type ThemeLike } from "../theme-access.ts";
+import { getTheme, type ThemeLike } from "../../shared/theme-access.ts";
 import { jobNoteCount } from "../tools/background-jobs.ts";
 import { folded, messageKey, turnFor, turnOptions, turnStore, type Turn } from "./turn-state.ts";
 
@@ -160,10 +160,10 @@ export const TURN_RAIL_CELLS = 1;
 export const TURN_RAIL_BOX_CELLS = 2;
 
 const railedRows = new WeakMap<readonly string[], { rail: string; out: string[] }>();
-const joinedRows = new WeakMap<readonly string[], { above: boolean; below: boolean; out: readonly string[] }>();
+const joinedRows = new WeakMap<readonly string[], { above: boolean; below: boolean; out: string[] }>();
 
 /** Turn a box's corners into joints where a rail meets them. Other rows are left alone. */
-export function joinBoxCorners(rows: readonly string[], above: boolean, below: boolean): readonly string[] {
+export function joinBoxCorners(rows: string[], above: boolean, below: boolean): string[] {
   if (!above && !below) return rows;
   const cached = joinedRows.get(rows);
   if (cached?.above === above && cached.below === below) return cached.out;

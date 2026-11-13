@@ -513,7 +513,8 @@ export function registerNestedJobs(pi: ExtensionAPI): void {
     // live tracking, but cannot carry our metadata safely on a resumed session.
     const details = event.details;
     if (details !== undefined && (details === null || typeof details !== "object" || Array.isArray(details))) return;
-    return { details: { ...details, tidyBackgroundJobs: jobs.map((job) => ({ ...job })) } };
+    const base = details as Record<string, unknown> | undefined;
+    return { details: { ...(base ?? {}), tidyBackgroundJobs: jobs.map((job) => ({ ...job })) } };
   });
   pi.on("session_start", clearJobSession);
   pi.on("session_tree", clearJobSession);
