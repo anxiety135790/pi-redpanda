@@ -71,6 +71,7 @@ import { installNativeQueueRowHiding } from "./queue-rows";
 import { installSelectorBorderStyle } from "./selector-border";
 import { SessionLifecycle } from "./session-lifecycle";
 import { registerStarlineSettingsCommand } from "./settings-command";
+import { syncRainbowMode } from "./rainbow-state";
 import { createInitialState, type FooterState, syncState } from "./state";
 import {
 	createSubagentFleet,
@@ -741,6 +742,7 @@ export default function (pi: ExtensionAPI) {
 		},
 		setUiFeatures(patch: Partial<UiFeaturesConfig>, ctx: ExtensionContext) {
 			currentConfig = saveUiFeaturesPatch(patch);
+			if (patch.rainbow !== undefined) syncRainbowMode(patch.rainbow);
 			const result = applyConfiguredUi(ctx);
 			return {
 				applied: !(patch.editor !== undefined && result.editorBlocked),

@@ -495,11 +495,13 @@ function renderPolishedFrame({
 		paintsBashMode(uiTheme, modeBorder)
 			? modeBorder
 			: undefined;
+	// Bash mode is a warning, not decoration: it keeps Pi's own border even while
+	// the rainbow theme is on, so `!` never stops looking like `!`.
 	const borderPaint = (text: string) =>
-		isRainbowMode()
-			? paintRainbow(uiTheme, text)
-			: bashBorder
-				? bashBorder(text)
+		bashBorder
+			? bashBorder(text)
+			: isRainbowMode()
+				? paintRainbow(uiTheme, text)
 				: renderStyleForSourceOrFallback(
 						uiTheme,
 						colorSource,

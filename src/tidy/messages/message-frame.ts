@@ -34,8 +34,8 @@ import {
 import { MESSAGE_ICONS, TOOL_ICONS } from "../draw/icons.ts";
 import { liveSlot, tidyEnabled } from "../live.ts";
 import { noticeBodyText, noticeLabel, noticeText, type NoticeLabel } from "./extension-notice.ts";
-import { getTheme, type ThemeLike } from "../theme-access.ts";
-import { paint } from "../draw/paint.ts";
+import { getTheme, type ThemeLike } from "../../shared/theme-access.ts";
+import { paint } from "../../shared/paint.ts";
 import { installUserMessageTimes, USER_MESSAGE_TIME } from "./user-message.ts";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -121,7 +121,7 @@ export function patchMessageBoxes(
         if (content.length === 0) return [];
         // The border color escape acts as a theme sample — a theme switch
         // with identical content must not hit the cache.
-        const sample = theme.fg(borderColor, "·");
+        const sample = paint(theme, borderColor, "·");
         const cache = this.__msgFrameCache;
         if (
           cache &&
@@ -140,7 +140,7 @@ export function patchMessageBoxes(
           ? trimTrailingSpaces(content[0]).trim()
           : "";
         const body = lifted ? trimBlankEdges(content.slice(1)) : content;
-        const label = lifted && icons ? `${theme.fg(borderColor, icon)} ${lifted}` : lifted;
+        const label = lifted && icons ? `${paint(theme, borderColor, icon)} ${lifted}` : lifted;
         const padded = body.map((line, i) => (icons && i === 0 && !label ? ` ${icon} ${line}` : ` ${line}`));
         // No blank row above the frame: pi puts a `Spacer(1)` in front of a
         // compaction, branch and skill box already (interactive-mode), and the
@@ -300,9 +300,9 @@ function frameNotice(
   const open = noticeOpen.get(message) ?? (component as unknown as { _expanded?: boolean })._expanded === true;
   const body = noticeBody(message, contentWidth, open, theme, notice);
   const label = [
-    icons ? theme.fg(tone, TOOL_ICONS.subagent!) : "",
+    icons ? paint(theme, tone, TOOL_ICONS.subagent!) : "",
     notice.name ?? "",
-    notice.status ? theme.fg(tone, notice.status) : "",
+    notice.status ? paint(theme, tone, notice.status) : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -357,7 +357,7 @@ function frameCustom(
   if (content.length === 0) return [];
   const out = drawFrame(content.map((line) => ` ${line}`), w, theme, borderColor);
   const glyph = customKindIcon(component, icons);
-  if (glyph) out[0] = labeledTopBorder(w, theme, borderColor, theme.fg(borderColor, glyph));
+  if (glyph) out[0] = labeledTopBorder(w, theme, borderColor, paint(theme, borderColor, glyph));
   return out;
 }
 

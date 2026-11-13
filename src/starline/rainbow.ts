@@ -1,5 +1,5 @@
-import { paint } from "../tidy/draw/paint.ts";
-import type { ThemeLike } from "../tidy/theme-access.ts";
+import { paint } from "../shared/paint.ts";
+import type { ThemeLike } from "../shared/theme-access.ts";
 
 const RAINBOW_COLORS = [
   "#ff4500", // Red-Orange

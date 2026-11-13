@@ -14,8 +14,8 @@
  * ordinary words in prose.
  */
 
-import { paint } from "../draw/paint.ts";
-import type { ThemeLike } from "../theme-access.ts";
+import { paint } from "../../shared/paint.ts";
+import type { ThemeLike } from "../../shared/theme-access.ts";
 
 /**
  * A dot, not a block: one cell wide, present in every monospace font, and it

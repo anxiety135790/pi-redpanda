@@ -29,7 +29,7 @@ import { restoreColor, withHexSwatchesCached } from "./messages/hex-swatches.ts"
 import { formatWriteCallText } from "./tools/write-preview.ts";
 import { connectJobs, registerNestedJobs, type EventBusLike } from "./tools/background-jobs.ts";
 import { installGroupBoundaries } from "./tools/tool-group-view.ts";
-import { getTheme, type ThemeLike } from "./theme-access.ts";
+import { getTheme, type ThemeLike } from "../shared/theme-access.ts";
 
 export { highlightBashCommand, formatBashCallHighlighted } from "./tools/bash-highlight.ts";
 export { stripBackgroundFills, patchContainerBoxes, patchMessageBoxes, patchToolBoxFrames } from "./frame.ts";

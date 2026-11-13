@@ -1,7 +1,7 @@
 import * as piTuiRuntime from "@earendil-works/pi-tui";
 import type { CodemodeSection } from "./tools/codemode-body.ts";
 import { padToWidth } from "./draw/frame-draw.ts";
-import type { ThemeLike } from "./theme-access.ts";
+import type { ThemeLike } from "../shared/theme-access.ts";
 
 /** Value export only on pi-tui >= 0.84; older bundled hosts omit it (see `starline/index.ts`). */
 const piTuiExports = piTuiRuntime as unknown as Record<string, unknown>;

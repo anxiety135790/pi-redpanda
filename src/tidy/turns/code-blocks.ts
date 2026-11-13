@@ -13,7 +13,7 @@ import { highlightCode } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { visibleText } from "../draw/frame-draw.ts";
 import { renderSplitDiff } from "../tools/split-diff.ts";
-import type { ThemeLike } from "../theme-access.ts";
+import type { ThemeLike } from "../../shared/theme-access.ts";
 
 /**
  * The chip's label, and what it says once the text is on the clipboard. One cell of

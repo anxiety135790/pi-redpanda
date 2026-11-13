@@ -81,6 +81,7 @@ export type UiFeaturesConfig = {
 	editor: boolean;
 	statusLine: boolean;
 	copyFriendly: boolean;
+	rainbow: boolean;
 };
 
 export type GitConfig = {
@@ -332,6 +333,7 @@ export const defaultConfig: PolishedTuiConfig = {
 		editor: true,
 		statusLine: true,
 		copyFriendly: false,
+		rainbow: false,
 	},
 	extensionStatuses: {
 		defaultPlacement: "right",
@@ -587,7 +589,8 @@ function normalizeUiFeatures(record: Record<string, unknown>): UiFeaturesConfig 
 	return {
 		editor: booleanValue(record, "editor"),
 		statusLine: booleanValue(record, "statusLine"),
-		copyFriendly: false,
+		copyFriendly: booleanValue(record, "copyFriendly"),
+		rainbow: booleanValue(record, "rainbow"),
 	};
 }
 
@@ -825,7 +828,7 @@ function isColorSourceKey(value: string): value is keyof ColorSourcesConfig {
 }
 
 function isUiFeatureKey(value: string): value is keyof UiFeaturesConfig {
-	return value === "editor" || value === "statusLine" || value === "copyFriendly";
+	return value === "editor" || value === "statusLine" || value === "copyFriendly" || value === "rainbow";
 }
 
 function validColorSourceEntries(record: Record<string, unknown>): Partial<ColorSourcesConfig> {

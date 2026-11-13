@@ -20,8 +20,8 @@ import { highlightBashCommand } from "../tools/bash-highlight.ts";
 import { drawFrame, sameLines, stripBackgroundFills, trimBlankEdges } from "../draw/frame-draw.ts";
 import { MESSAGE_ICONS } from "../draw/icons.ts";
 import { liveSlot, tidyEnabled } from "../live.ts";
-import { paint } from "../draw/paint.ts";
-import { getTheme, type ThemeLike } from "../theme-access.ts";
+import { paint } from "../../shared/paint.ts";
+import { getTheme, type ThemeLike } from "../../shared/theme-access.ts";
 
 export interface BashModeOptions {
   enabled: boolean;

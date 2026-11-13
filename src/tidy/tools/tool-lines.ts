@@ -8,8 +8,8 @@ import { sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import { highlightBashCommand } from "./bash-highlight.ts";
 import { clipToWidth, visibleText } from "../draw/frame-draw.ts";
 import { toolKindIcon } from "../draw/icons.ts";
-import { paint } from "../draw/paint.ts";
-import type { ThemeLike } from "../theme-access.ts";
+import { paint } from "../../shared/paint.ts";
+import type { ThemeLike } from "../../shared/theme-access.ts";
 import type { JobState } from "./background-jobs.ts";
 import type { GroupSummary } from "./tool-groups.ts";
 

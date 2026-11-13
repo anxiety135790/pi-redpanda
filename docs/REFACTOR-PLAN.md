@@ -1,6 +1,6 @@
 # Pi Red Panda 重构方案与执行清单
 
-状态：方案，尚未实施源码重构。文件归类已完成。
+状态：P0、P1 与本轮 P2 已执行；P3/P4 待做。文件归类已完成。
 
 ## 1. 目标与边界
 
@@ -81,43 +81,39 @@ src/
 
 ## 5. 分阶段执行清单
 
-### P0：建立安全基线
+### P0：建立安全基线（已完成）
 
-- [ ] 若本目录独立维护，建立 Git 仓库并保存当前已确认版本；若属于上级项目则使用其版本管理。
-- [ ] 备份源码和相关外部配置，记录恢复方式。
-- [ ] 阅读 Pi extensions/themes/TUI 文档及相关示例后再实现宿主接线变更。
-- [ ] 记录受支持的 Pi、Node 版本和当前扩展列表；不把本机绝对安装路径写入源码。
-- [ ] 提供可复现的开发依赖与锁文件；宿主包不重复装成另一份运行实例。
-- [ ] 加入 npm test、typecheck 和源码语法/入口加载检查；先报告现有问题，再逐个修复。
-- [ ] 加入真实 Pi 导入/命令注册 smoke test；仅语法通过不能代表扩展已加载。
+- [x] 建立 Git 仓库并保存基线提交（`baseline: red panda theme pack as confirmed by user`）。
+- [x] 备份源码与相关外部配置：`backups/`（gitignored）含 starline.json、settings.json 快照和恢复说明。
+- [x] 阅读 Pi 的扩展/TUI 文档与宿主类型（`ExtensionUIContext`、jiti 别名）。
+- [x] 记录支持的 Pi（1.5.2）与 Node（v26）版本；运行时仍由宿主解析 `@earendil-works/*`，本地副本仅用于类型检查/测试。
+- [x] 提供开发依赖与锁文件：`typescript`、`@types/node`、`@earendil-works/pi-coding-agent@1.5.2`、`package-lock.json`。
+- [x] 加入 `npm run typecheck`、`npm test`、`npm run check`；`tsconfig.json` + 补齐缺失的 `types/pill-api.d.ts`，并修掉两处阻断类型检查的既有错误。
+- [x] 加入真实 Pi 导入/命令注册 smoke test（`tests/extension-load.cjs`）。
 
-验收：新环境按 README 可运行测试；当前消息框回归通过；任何入口语法错误会使检查失败。
+验收：`npm run check` 在新环境可运行；5 个测试文件通过；入口语法/加载错误会使检查失败。
 
-### P1：修正确性问题（不混入大规模移动）
+### P1：修正确性问题（已完成）
 
-- [ ] 用测试证明 copyFriendly true/false 可保存并生效，恢复正常配置解析。
-- [ ] 为 pathDepth 保存、边界值及重读编写测试，统一使用 depth。
-- [ ] 审计所有直接 theme.fg 调用：只允许主题 token，HEX 必须经过现有 paint。
-- [ ] 覆盖用户、custom、branch、compaction、skill 消息的 HEX 边框回归。
-- [ ] 头部缓存加入宽度/外观模式等实际依赖，开关后请求重绘，不用永久轮询。
-- [ ] /rainbow 无参数打开菜单，提供明确的开启/关闭项；可增加 on/off 参数用于幂等控制，取消不改状态。
-- [ ] 决定彩虹只影响编辑器装饰和启动标题，不修改正文颜色；保留 bash 模式等重要警示样式。
-- [ ] 彩虹配置是否跨重启保留需明确：建议保留；选定一个现有配置所有者，不创建第三份配置文件。
-- [ ] 删除已验证无引用的开关变量/导出，通知文案如实描述效果和激活状态。
+- [x] `copyFriendly` 恢复为用户配置（`tests/config-roundtrip.cjs` 覆盖 true/false 往返）。
+- [x] `pathDepth` 统一写入 `depth`，并修复菜单里两个未定义函数（`isPathDepthPreset`/`isBranchLengthPreset`）导致的运行时异常；测试覆盖 3 与越界 5。
+- [x] 审计 `theme.fg`：HEX 颜色改走 `paint`；消息框的 compaction/branch/skill/custom/notice 均已覆盖（`tests/message-frames-hex.cjs`）。
+- [x] 头部缓存加入宽度、主题与彩虹状态；窄屏用 `truncateToWidth` 裁剪（`tests/header.cjs`）。
+- [x] `/rainbow` 无参数只打开菜单，不切换；`on|off|toggle` 幂等（`tests/rainbow-command.cjs`）。
+- [x] 彩虹只影响编辑器装饰/启动标题；bash 模式边框优先于彩虹，保留警示样式。
+- [x] 彩虹持久化到 `starline.json` 的 `features.rainbow`，并在设置菜单 Features 页提供 “Rainbow theme” 开关。
+- [x] 删除未使用的 `rainbowModeActive`；通知文案与实际效果一致。
 
-验收：菜单打开不会意外切换；开关立即重绘；配置可恢复；HEX 不触发原生背景回退。
+验收：`npm run check` 全绿。
 
-### P2：收敛整合入口
+### P2：收敛整合入口（本轮已完成提取部分）
 
-- [ ] 从 src/index.ts 提取 header、mascot、status；入口仅初始化、注册和连接生命周期。
-- [ ] 用 ExtensionContext 等明确类型替代入口 any。
-- [ ] 彩虹实现合并到唯一模块，消除模块间多个状态来源。
-- [ ] 将共用绘制和主题访问迁到 shared，批量更新导入，不复制实现。
-- [ ] 保留资源路径或同步修改读取器、打包清单、测试，验证 16 个图案及缺失回退。
-- [ ] 状态页按实际初始化结果展示；不声称安装了未检测的字体。
-- [ ] 解决头部宽度约束：窄屏缩减/裁剪，使用宿主 ANSI/字符宽度工具，不按 string.length 截断。
-
-验收：功能与 P1 相同，入口职责清楚，中文/Emoji/ANSI 输出不超过终端宽度。
+- [x] 从 `src/index.ts` 提取 `branding/header.ts`、`branding/mascot.ts`、`branding/status.ts`；入口只做初始化、注册和生命周期。
+- [x] 状态页按实际初始化结果显示，并说明字体由终端提供。
+- [x] 彩虹实现单一状态入口：`rainbow-state.ts` 读写 `features.rainbow`，设置菜单经 `setUiFeatures` 同步。
+- [x] 共用绘制/主题访问迁移到 `src/shared/paint.ts`、`src/shared/theme-access.ts`，调用点已全部更新。
+- [x] 头部宽度约束：按可见宽度裁剪，不再依赖字符串长度。
+- [ ] 入口用 `ExtensionContext` 等明确类型替代残留 `any`（入口已无 `any`；`src/starline` 仍有局部 `any`，可随后续拆分处理）。
 
 ### P3：按需拆分高耦合模块
 
@@ -164,9 +160,22 @@ src/
 
 每单元：测试先失败（缺陷修复）→ 最小修改 → 自动检查 → 涉及显示则终端确认 → 独立保存。若验收失败回滚该单元，不叠加猜测性补丁。配置迁移必须可逆，不重写整个用户 settings.json。
 
-## 8. 本次执行结果
+回滚点：`git log` 中的基线提交；外部配置快照在 `backups/`。
 
-- 已将 art.txt、参考 JPG 和 nul 文件归档，未丢弃原内容。
-- 未移动运行时 TXT 资源，未修改入口和业务源码，未修改用户全局配置。
-- 已重新运行 tests/user-message-frame.cjs，通过。
-- 尚未开展全项目类型检查、完整加载测试或真实终端回归；本方案不是全仓库审计报告。
+## 8. 执行记录
+
+### 本轮（P0 + P1 + P2 提取）
+
+- 已归档 art.txt、参考 JPG 和 nul 文件；未丢弃原内容。
+- 已初始化 Git 并提交基线；`backups/` 保存了外部配置快照（已 gitignore）。
+- 已建立 `npm run check` = typecheck + 6 个测试文件；补齐 `types/pill-api.d.ts`。
+- 修复：copyFriendly 被强制 false；pathDepth 写错字段且调用两个未定义函数；消息框 HEX 色触发 `theme.fg` 抛错回退；头部缓存漏掉彩虹状态且不裁剪宽度；`/rainbow` 打开菜单会意外切换。
+- 彩虹模式改为持久化到 `starline.json` `features.rainbow`，并出现在设置菜单 Features 页。
+- 结构：入口只剩接线；新增 `src/branding/`（header、mascot、status）与 `src/shared/`（paint、theme-access），调用点全部迁移。
+
+### 未做 / 待验证
+
+- P3 的模块拆分（settings-command、config、ui、message-frame、tool-frame）尚未开始。
+- P4 的许可/来源说明、发布文件范围、打包预览未做。
+- 尚未在真实终端逐一验收浅色/深色、256 色、窄窗口、鼠标与 `/reload`；本条仅为自动化结果，不是全仓库审计。
+- `/rainbow` 开关后依赖下一次重绘（notify 会触发）更新头部；未额外发送强制重绘。

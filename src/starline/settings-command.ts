@@ -103,6 +103,7 @@ const featureSettingLabels: Record<FeatureSettingId, string> = {
 	editor: "Editor",
 	statusLine: "Status line",
 	copyFriendly: "Copy-friendly mode",
+	rainbow: "Rainbow theme",
 };
 
 const featureSettingDescriptions: Record<FeatureSettingId, string> = {
@@ -110,6 +111,8 @@ const featureSettingDescriptions: Record<FeatureSettingId, string> = {
 	statusLine: "Enable or disable Starline's custom footer/status line.",
 	copyFriendly:
 		"Hide editor and previous-message rail glyphs for cleaner native terminal selection.",
+	rainbow:
+		"Paint the editor border/prompt and the startup header with a rainbow gradient. Stored in starline.json.",
 };
 
 /** Row label per bar segment. The order rows are listed in is fixed. */
@@ -216,7 +219,7 @@ function isColorSettingId(value: string): value is ColorSettingId {
 }
 
 function isFeatureSettingId(value: string): value is FeatureSettingId {
-	return value === "editor" || value === "statusLine" || value === "copyFriendly";
+	return value === "editor" || value === "statusLine" || value === "copyFriendly" || value === "rainbow";
 }
 
 function isFeatureState(value: string): value is FeatureState {
@@ -271,7 +274,7 @@ function featurePatch(id: FeatureSettingId, value: FeatureState): Partial<UiFeat
 }
 
 function usageText(): string {
-	return "Usage: /starline [editor|statusline|copy-friendly] [enable|disable|toggle], or /starline queue";
+	return "Usage: /starline [editor|statusline|copy-friendly|rainbow] [enable|disable|toggle], or /starline queue";
 }
 
 function featureNotification(
@@ -298,7 +301,9 @@ function parseDirectFeatureCommand(
 			? "statusLine"
 			: hasWord("copyfriendly") || hasWord("copy")
 				? "copyFriendly"
-				: undefined;
+				: hasWord("rainbow")
+					? "rainbow"
+					: undefined;
 	const action = hasWord("toggle")
 		? "toggle"
 		: hasWord("enable") || hasWord("enabled") || hasWord("on")
@@ -657,10 +662,10 @@ export function registerStarlineSettingsCommand(pi: ExtensionAPI, deps: Settings
 									return;
 								}
 
-								if (id === "pathDepth" && isPathDepthPreset(newValue)) {
-									const maxSegments = Number.parseInt(newValue, 10);
+								if (id === "pathDepth" && isPathDepthValue(newValue)) {
+									const depth = Number.parseInt(newValue, 10);
 									deps.setPathDisplay({
-										maxSegments: Number.isNaN(maxSegments) ? undefined : maxSegments,
+										depth: Number.isNaN(depth) ? undefined : depth,
 									});
 									settingsList.updateValue(id, newValue);
 									deps.requestRender();
@@ -669,12 +674,9 @@ export function registerStarlineSettingsCommand(pi: ExtensionAPI, deps: Settings
 									return;
 								}
 
-								if (id === "branchLength" && isBranchLengthPreset(newValue)) {
-									const maxLength =
-										newValue === "full"
-											? "full"
-											: (Number.parseInt(newValue, 10) as GitBranchMaxLength);
-									deps.setGitBranch({ maxLength });
+								const branchLength = parseGitBranchLengthValue(newValue);
+								if (id === "branchLength" && branchLength !== undefined) {
+									deps.setGitBranch({ maxLength: branchLength });
 									settingsList.updateValue(id, newValue);
 									deps.requestRender();
 									ctx.ui.notify(`Branch length: ${newValue}`, "info");

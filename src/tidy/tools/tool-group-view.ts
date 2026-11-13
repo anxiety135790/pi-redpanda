@@ -55,7 +55,7 @@ import {
 import { messageOnRail, presentTurn, TURN_LAYOUT, TURN_RAIL_CELLS } from "../turns/turn-view.ts";
 import { folded, turnFor, turnOptions } from "../turns/turn-state.ts";
 import { toggleCodemodeSection, type CodemodeSection } from "./codemode-body.ts";
-import { getTheme, type ThemeLike } from "../theme-access.ts";
+import { getTheme, type ThemeLike } from "../../shared/theme-access.ts";
 import { clipToWidth, drawFrame, labeledTopBorder, trimBlankEdges } from "../draw/frame-draw.ts";
 import {
   formatGroupLine,

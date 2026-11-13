@@ -27,7 +27,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { clipToWidth, rawIndexOfVisible, trimTrailingSpaces, visibleText } from "../draw/frame-draw.ts";
 import { toolKindIcon } from "../draw/icons.ts";
-import type { ThemeLike } from "../theme-access.ts";
+import type { ThemeLike } from "../../shared/theme-access.ts";
 import { summarizeArgs } from "./tool-lines.ts";
 
 /** pi's nested-call status glyphs, before the tool's name. */
