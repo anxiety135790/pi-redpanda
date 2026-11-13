@@ -50,6 +50,7 @@ import { joinBoxCorners, TURN_RAIL_CELLS } from "../turns/turn-view.ts";
 import { renderSplitDiff } from "./split-diff.ts";
 import { getTheme, type ThemeLike } from "../../shared/theme-access.ts";
 import { pinnedJoints, noteSetExpanded, planFor, setGroupOpenDefault } from "./tool-groups.ts";
+import { shortenPath } from "./group-layout.ts";
 import { formatToolLine } from "./tool-lines.ts";
 import {
   installGroupBoundaries,
@@ -245,12 +246,6 @@ const toolOptions = liveSlot<ResolvedToolFrameOptions>("tool-frame-options", {
 });
 
 const grouping = () => tidyEnabled.get() && toolOptions.get().groupTools;
-
-/** `$HOME` as `~`, the form a title shows its path in. */
-function shortenPath(path: string): string {
-  const home = homedir();
-  return home && path.startsWith(home) ? `~${path.slice(home.length)}` : path;
-}
 
 /**
  * A file box's path chip, in its lit states: lit under the pointer, a tick for a moment

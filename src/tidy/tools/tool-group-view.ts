@@ -15,9 +15,18 @@ import { visibleWidth, Container, type TuiMouseEvent } from "@earendil-works/pi-
 import * as piTuiRuntime from "@earendil-works/pi-tui";
 import { AssistantMessageComponent, CustomMessageComponent, UserMessageComponent } from "@earendil-works/pi-coding-agent";
 import {
-  ANIMATE_MS, closeJobDetails, jobDetails, jobForTool, jobNotes, jobsForTool, noteJobMessage,
+  ANIMATE_MS, closeJobDetails, jobDetails, jobForTool, jobsForTool, noteJobMessage,
   spinnerFrame, toggleJobDetails, type JobDetails, type JobState,
 } from "./background-jobs.ts";
+import {
+  groupAlign,
+  groupHeaderLine,
+  jobNoteRows,
+  renderJobDetails,
+  thinkingSpinner,
+  tickGutter,
+  withoutLead,
+} from "./group-layout.ts";
 import { agentRunning, tidyEnabled } from "../live.ts";
 
 /**
@@ -148,7 +157,7 @@ export function renderGroupedTool(
   // The header is memoized on its own inputs and hands back the same string
   // whenever it did not change, so its identity is a stamp for the whole line.
   const headerLine = plan.header
-    ? groupHeaderLine(tool, plan.header, theme, width, icons, hovered === "header", now)
+    ? renderHeaderLine(tool, plan.header, theme, width, icons, hovered === "header", now)
     : undefined;
   // Only a settled transcript is cached: a run in flight, a partial tool or a
   // background job puts a clock, a spinner or a growing body on these rows.
@@ -303,40 +312,6 @@ export function routeCodemodeFold(tool: GroupedTool, event: any, section: Codemo
   return undefined;
 }
 
-/** Logs are plain text here: no cursor moves, OSC payloads, tabs or embedded rows. */
-function jobText(text: string): string {
-  return stripVTControlCharacters(text).replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
-}
-
-/** At most a few rows: a watcher that ticks every second must not grow the group. */
-const NOTE_ROWS = 3;
-
-/**
- * What a job reported since it started, one dim row each. The pattern is on the
- * job's own row (`READY matched`); the matched line itself has nowhere else to go.
- */
-function jobNoteRows(job: JobState, theme: ThemeLike, pad: string): string[] {
-  const notes = jobNotes(job);
-  if (notes.length === 0) return [];
-  const shown = notes.slice(-NOTE_ROWS);
-  const earlier = notes.length - shown.length;
-  const rows = shown.map((note) => `${pad}${theme.fg("muted", `· ${note.text}`)}`);
-  if (earlier > 0) rows.unshift(`${pad}${theme.fg("muted", `· +${earlier} earlier`)}`);
-  return rows;
-}
-
-function renderJobDetails(job: JobState, details: JobDetails, theme: ThemeLike): string[] {
-  const lines = [theme.fg("muted", `id: ${jobText(job.id)}`)];
-  if (details.command) lines.push(theme.fg("toolOutput", `$ ${jobText(details.command)}`));
-  if (details.cwd) lines.push(theme.fg("muted", `cwd: ${jobText(details.cwd)}`));
-  if (!details.logs) lines.push(theme.fg("muted", "Logs unavailable."));
-  else if (details.logs.length === 0) lines.push(theme.fg("muted", "No output yet."));
-  else for (const entry of details.logs) {
-    lines.push(theme.fg(entry.type === "stderr" ? "error" : "toolOutput", `${entry.type}: ${jobText(entry.text)}`));
-  }
-  return lines;
-}
-
 function closeGroupJobDetails(component: object): void {
   for (const member of groupMembers(component)) closeJobDetails(jobsForTool(member as GroupedTool).map((job) => job.id));
 }
@@ -345,72 +320,11 @@ function runningJob(jobs: JobState[]): JobState | undefined {
   return jobs.filter((job) => job.status === "running").sort((a, b) => (a.startTime ?? Infinity) - (b.startTime ?? Infinity))[0];
 }
 
-/**
- * The note and duration columns for a group: the widest of each, so every row
- * pads to the same width and the metrics line up down the block. Recomputed
- * when the group's membership changes, not per row — `summarizeResult` walks a
- * result's whole output, and doing that once per row would be quadratic.
- */
-const alignCache = new WeakMap<readonly object[], { count: number; settled: number; name: number; note: number; duration: number }>();
-
-function groupAlign(anchor: object): { name: number; note: number; duration: number } {
-  const members = groupMembers(anchor);
-  // A result landing changes the columns without changing the membership.
-  let settled = 0;
-  for (const member of members) if (member.result) settled++;
-  const cached = alignCache.get(members);
-  if (cached && cached.count === members.length && cached.settled === settled) return cached;
-  let name = NAME_COLUMN_MIN;
-  let note = 0;
-  let duration = 0;
-  for (const member of members) {
-    name = Math.max(name, visibleWidth(member.toolName));
-    note = Math.max(note, visibleWidth(summarizeResult(member.toolName, member.result)));
-    duration = Math.max(duration, visibleWidth(formatDuration(member.result?.durationMs ?? 0)));
-  }
-  // One long MCP name would push every argument out of reach; past the cap the
-  // column stops growing and those rows keep one space after their name.
-  name = Math.min(name, NAME_COLUMN_MAX);
-  const entry = { count: members.length, settled, name, note, duration };
-  alignCache.set(members, entry);
-  return entry;
-}
-
-/**
- * The narrowest name column whose arguments start where a thinking row's text
- * does: `bash ✓` has to fill the width of `thinking`. Every group gets it, so a
- * thought arriving later does not move the rows, and groups line up with each other.
- */
-const NAME_COLUMN_MIN = 6;
-
-/** Cells the tool-name column may take before an argument column stops paying off. */
-const NAME_COLUMN_MAX = 14;
-
-/**
- * The rail with a tick: `├─`. Used by an opened call's row, whose output hangs
- * below it — the horizontal line is what points at the row the block belongs to.
- */
-function tickGutter(theme: ThemeLike): string {
-  return ` ${theme.fg("borderMuted", "├─")}`;
-}
-
-/**
- * A row without its one-cell lead, which is where a tick's extra cell goes: the row's
- * columns then stay under the unopened rows'. An italic row keeps it behind its escape.
- */
-function withoutLead(row: string): string {
-  return row.replace(/^((?:\x1b\[[0-9;]*m)*) /, "$1");
-}
-
 /** Cells an opened call's body is pushed in by, under its row: the rail plus three. */
 const BODY_INDENT = GUTTER_CELLS + 3;
 const BODY_PAD = "   ";
 
-/**
- * The group's summary line. Carried by the first member — or by a leading
- * carrier, which renders before that member does (see `carrierPlan`).
- */
-function groupHeaderLine(
+const renderHeaderLine = (
   anchor: object,
   header: "closed" | "open",
   theme: ThemeLike,
@@ -418,62 +332,7 @@ function groupHeaderLine(
   icons: boolean,
   hovered: boolean,
   now: number,
-): string | undefined {
-  const jobs: JobState[] = [];
-  const summary = summaryFor(
-    anchor,
-    (member) => {
-      const owned = jobsForTool(member as GroupedTool);
-      jobs.push(...owned);
-      return owned;
-    },
-    now,
-  );
-  if (!summary) return undefined;
-  // One spinner for the row: a running job, or a thought still arriving.
-  const spinner = summary.thinking ? thinkingSpinner(now) : groupSpinner(jobs);
-  const thinkingColor = thinkingColorFor();
-  // Every group's line is drawn on every frame, and building it costs more
-  // than it looks: measuring a styled row with icons is a walk over every
-  // grapheme. The line is a function of these fields only.
-  const key = [
-    summary.count,
-    summary.breakdown.map(({ name, count }) => `${name}×${count}`).join(" "),
-    summary.thoughts,
-    summary.thinking,
-    summary.durationMs,
-    summary.running ?? "",
-    summary.failed,
-    summary.jobsRunning,
-    header,
-    spinner,
-    hovered,
-    width,
-    icons,
-    thinkingColor,
-    theme.fg("accent", "·"),
-  ].join("\u0000");
-  const cached = headerLines.get(anchor);
-  if (cached?.key === key) return cached.line;
-  const formatted = formatGroupLine(summary, theme, {
-    icons,
-    open: header === "open",
-    spinner,
-    thinkingColor,
-    hovered,
-  });
-  const line = hovered ? hoverBand(formatted, width, theme) : clipToWidth(formatted, width, "…");
-  headerLines.set(anchor, { key, line });
-  return line;
-}
-
-/** The summary line each anchor drew last, keyed by everything that went into it. */
-const headerLines = new WeakMap<object, { key: string; line: string }>();
-
-/** A quarter-turn frame that follows the wall clock, so any repaint advances it. */
-function thinkingSpinner(now: number): string {
-  return spinnerFrame({ id: "", name: "", status: "running", startTime: now }, now);
-}
+) => groupHeaderLine(anchor, header, theme, width, icons, hovered, now, thinkingColorFor);
 
 const revealScheduled = new WeakSet<object>();
 
@@ -662,7 +521,7 @@ function renderCarrier(component: any, width: number): BoundaryDraw {
   const clickMap: CarrierClickMap = { header: null, from: -1, to: -1 };
   component[CARRIER_CLICK] = clickMap;
   if (plan.header) {
-    const line = groupHeaderLine(
+    const line = renderHeaderLine(
       component,
       plan.header,
       theme,
