@@ -734,7 +734,7 @@ export default function (pi: ExtensionAPI) {
 		scheduleEditorReconciliation(ctx);
 	});
 
-	registerStarlineSettingsCommand(pi, {
+	const settingsController = registerStarlineSettingsCommand(pi, {
 		sessionLifecycle,
 		getConfig: getCurrentConfig,
 		setColorSources(patch: Partial<ColorSourcesConfig>) {
@@ -890,4 +890,6 @@ export default function (pi: ExtensionAPI) {
 		liveContext.clear();
 		syncInteractiveAndProjectStateWithUsage(event, ctx);
 	});
+
+	return settingsController;
 }

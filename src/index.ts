@@ -18,8 +18,10 @@ import tidyInit from "./tidy/index.ts";
 export default function (pi: ExtensionAPI) {
   const status = { starline: false, tidy: false };
 
+  let starlineController: ReturnType<typeof starlineInit> | undefined;
+
   try {
-    starlineInit(pi);
+    starlineController = starlineInit(pi);
     status.starline = true;
   } catch (error) {
     console.error("[pi-red-panda] Failed to initialize starline:", error);
@@ -46,7 +48,11 @@ export default function (pi: ExtensionAPI) {
         // No argument never changes the mode: the menu's "Rainbow theme" row is
         // the switch, and opening settings twice must not flip it twice.
         if (ctx.hasUI && ctx.ui?.custom) {
-          await showStarlineSettings(ctx);
+          if (starlineController) {
+            await starlineController.openSettings(ctx);
+          } else {
+            await showStarlineSettings(ctx);
+          }
         }
         return;
       }
