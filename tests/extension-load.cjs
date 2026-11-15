@@ -25,13 +25,13 @@ async function main() {
   assert.equal(typeof init, 'function', 'extension default export must be a function');
 
   const commands = [];
-  const events = [];
+  const events = new Map();
   const failures = [];
   const originalError = console.error;
   console.error = (...args) => { failures.push(args.join(' ')); };
 
   const fakePi = {
-    on: (name) => { events.push(name); },
+    on: (name, handler) => { events.set(name, handler); },
     registerCommand: (name) => { commands.push(name); },
     registerToolRenderer: () => {},
     events: { on() {}, off() {}, emit() {} },
@@ -43,10 +43,18 @@ async function main() {
     console.error = originalError;
   }
 
-  for (const name of ['rainbow', 'redpanda', 'status', 'starline', 'tidy']) {
+  for (const name of ['rainbow', 'redpanda', 'status', 'starline', 'tidy', 'resilience']) {
     assert.ok(commands.includes(name), `missing command: /${name} (got ${commands.join(', ')})`);
   }
-  assert.ok(events.includes('session_start'), 'session_start must be connected');
+  assert.ok(events.has('session_start'), 'session_start must be connected');
+  assert.ok(events.has('before_agent_start'), 'tool guidance must be injected before each agent run');
+  const promptGuidelines = [];
+  events.get('before_agent_start')({ systemPromptOptions: { promptGuidelines } });
+  assert.equal(promptGuidelines.length, 4, 'tool discovery guidance must be added');
+  assert.ok(promptGuidelines.some(rule => rule.includes('limit: 1')));
+  assert.ok(promptGuidelines.some(rule => rule.includes('mcp__filesystem')));
+  events.get('before_agent_start')({ systemPromptOptions: { promptGuidelines } });
+  assert.equal(promptGuidelines.length, 4, 'guidance injection must be idempotent');
   assert.equal(failures.length, 0, `extension logged init failures: ${failures.join(' | ')}`);
 
   console.log(`PASS: extension loads and registers ${commands.length} commands`);

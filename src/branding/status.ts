@@ -19,6 +19,7 @@ export const RED_PANDA_BANNER = `
 export type BrandingStatus = {
 	starline: boolean;
 	tidy: boolean;
+	resilience: boolean;
 };
 
 export async function showBrandingStatus(ctx: ExtensionContext, status: BrandingStatus): Promise<void> {
@@ -28,6 +29,7 @@ export async function showBrandingStatus(ctx: ExtensionContext, status: Branding
 			`核心整合状态 (Integrated Status):\n` +
 			`- Pi-Starline: ${mark(status.starline)} — 状态栏、Pill 交互与鼠标支持\n` +
 			`- Pi-Tidy: ${mark(status.tidy)} — 工具折叠、圆角透明框、Bash 语法高亮\n` +
+			`- Pi-Resilience: ${mark(status.resilience)} — Cindy 同款网络重试与超时韧性 (/resilience)\n` +
 			`- 字体: Nerd Font 图标与 CJK 字体由终端提供，本扩展不安装字体`,
 		"info",
 	);

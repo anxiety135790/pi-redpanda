@@ -14,9 +14,17 @@ import { isRainbowMode, setRainbowMode } from "./starline/rainbow-state.ts";
 import { showStarlineSettings } from "./starline/settings-command.ts";
 import starlineInit from "./starline/index.ts";
 import tidyInit from "./tidy/index.ts";
+import { initResilience } from "./resilience.ts";
+
+const TOOL_DISCOVERY_GUIDELINES = [
+  "Keep tool loading narrow. When using native tool_search, specify an exact tool name when known and pass limit: 1; load additional tools only when needed. If the match is unsuitable, refine the query before widening the limit.",
+  "For Web tasks, discover web_search for search or fetch_content for a URL; discover get_search_content or source_check when the task needs them.",
+  "Prefer codemode for batch or multi-step tool work and filtering large results. Use searchTools(query, { limit: 1 }), inspect the match with describeTool(name) as needed, then call tools.<name>(args). Discovery through codemode does not add native tool declarations. Use native tool_search when direct calls are more suitable or codemode is unavailable.",
+  "For filesystem MCP discovery in codemode, use searchTools(query, { namespace: \"mcp__filesystem\", limit: 1 }). Native tool_search has no namespace option. Prefer the built-in file tools when they already meet the task.",
+];
 
 export default function (pi: ExtensionAPI) {
-  const status = { starline: false, tidy: false };
+  const status = { starline: false, tidy: false, resilience: false };
 
   let starlineController: ReturnType<typeof starlineInit> | undefined;
 
@@ -33,6 +41,20 @@ export default function (pi: ExtensionAPI) {
   } catch (error) {
     console.error("[pi-red-panda] Failed to initialize tidy:", error);
   }
+
+  try {
+    initResilience(pi);
+    status.resilience = true;
+  } catch (error) {
+    console.error("[pi-red-panda] Failed to initialize resilience:", error);
+  }
+
+  pi.on("before_agent_start", (event) => {
+    const guidelines = event.systemPromptOptions.promptGuidelines;
+    for (const guideline of TOOL_DISCOVERY_GUIDELINES) {
+      if (!guidelines.includes(guideline)) guidelines.push(guideline);
+    }
+  });
 
   pi.on("session_start", async (_event, ctx) => {
     ctx.ui.notify("🔴 Red Panda 整合主题已加载 [Starline + Tidy 森林版]", "info");

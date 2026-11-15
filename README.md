@@ -12,6 +12,8 @@ Pi 的整合显示扩展：内联 Starline（编辑器/状态栏）与 Tidy（�
 | `/redpanda` / `/status` | 显示整合状态与初始化结果 |
 | `/reload` | 加载源码修改（本扩展是源码形式加载） |
 
+每轮 agent 请求前，插件会向系统提示加入工具发现指引：优先精确查找单个工具、按需加载，并在批量工具操作时优先使用 codemode。
+
 ## 配置
 
 - Starline：`<agent-dir>/starline.json`，包括 `features.rainbow`。
@@ -37,7 +39,7 @@ agent 目录，不会碰真实的 `starline.json`。
 
 ## 目录
 
-- `src/index.ts`：接线（初始化、命令、生命周期）。
+- `src/index.ts`：接线（初始化、命令、生命周期与工具发现指引）。
 - `src/branding/`：启动头部、随机图案、状态提示。
 - `src/shared/`：`paint`（主题 token / HEX 着色）与主题访问。
 - `src/starline/`、`src/tidy/`：两个内联扩展。
