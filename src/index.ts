@@ -1,5 +1,5 @@
 /**
- * pi-red-panda: the integration entry.
+ * pi-redpanda: the integration entry.
  *
  * Wiring only. The two bundled extensions own their own behaviour; the
  * branding modules own the header and the status notice; `/rainbow` toggles the
@@ -15,6 +15,8 @@ import { showStarlineSettings } from "./starline/settings-command.ts";
 import starlineInit from "./starline/index.ts";
 import tidyInit from "./tidy/index.ts";
 import { initResilience } from "./resilience.ts";
+import { checkAndRepairDefaultModelOnStartup } from "./model-health.ts";
+import { initOmpFeatures, type OmpPortControllers } from "./omp/index.ts";
 
 const TOOL_DISCOVERY_GUIDELINES = [
   "Keep tool loading narrow. When using native tool_search, specify an exact tool name when known and pass limit: 1; load additional tools only when needed. If the match is unsuitable, refine the query before widening the limit.",
@@ -24,32 +26,44 @@ const TOOL_DISCOVERY_GUIDELINES = [
 ];
 
 export default function (pi: ExtensionAPI) {
-  const status = { starline: false, tidy: false, resilience: false };
+  const status = { starline: false, tidy: false, resilience: false, omp: false };
 
   let starlineController: ReturnType<typeof starlineInit> | undefined;
+  let ompControllers: OmpPortControllers = {};
 
   try {
     starlineController = starlineInit(pi);
     status.starline = true;
   } catch (error) {
-    console.error("[pi-red-panda] Failed to initialize starline:", error);
+    console.error("[pi-redpanda] Failed to initialize starline:", error);
   }
 
   try {
     tidyInit(pi);
     status.tidy = true;
   } catch (error) {
-    console.error("[pi-red-panda] Failed to initialize tidy:", error);
+    console.error("[pi-redpanda] Failed to initialize tidy:", error);
   }
 
   try {
     initResilience(pi);
     status.resilience = true;
   } catch (error) {
-    console.error("[pi-red-panda] Failed to initialize resilience:", error);
+    console.error("[pi-redpanda] Failed to initialize resilience:", error);
   }
 
-  pi.on("before_agent_start", (event) => {
+  try {
+    ompControllers = initOmpFeatures(pi);
+    status.omp = true;
+  } catch (error) {
+    console.error("[pi-redpanda] Failed to initialize omp features:", error);
+  }
+
+  pi.on("before_agent_start", (event, ctx) => {
+    const violation = ompControllers.guardrails?.checkLimitViolation();
+    if (violation) {
+      ctx?.ui?.notify?.(`🛑 预算/时长护栏已触发: ${violation}`, "error");
+    }
     const guidelines = event.systemPromptOptions.promptGuidelines;
     for (const guideline of TOOL_DISCOVERY_GUIDELINES) {
       if (!guidelines.includes(guideline)) guidelines.push(guideline);
@@ -59,6 +73,11 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
     ctx.ui.notify("🔴 Red Panda 整合主题已加载 [Starline + Tidy 森林版]", "info");
     installHeader(ctx);
+    try {
+      await checkAndRepairDefaultModelOnStartup(pi, ctx);
+    } catch (error) {
+      console.error("[pi-redpanda] Failed to validate default model:", error);
+    }
   });
 
   pi.registerCommand("rainbow", {

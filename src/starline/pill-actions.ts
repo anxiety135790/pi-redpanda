@@ -15,6 +15,7 @@
 import type { ExtensionContext, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { statusCommandName } from "./config";
+import { diagnoseModelSwitchFailure, type ModelRegistryLike } from "../model-health.ts";
 import { collectContextBreakdown, contextBubbleContent, probeFor } from "./context-breakdown";
 import { activeContextSnapshot } from "./context-live";
 import { activeGitStatus } from "./git-live";
@@ -307,13 +308,27 @@ export function modelChoices(ctx: ExtensionContext): { choices: ModelChoice[]; m
 
 async function switchModel(ctx: ExtensionContext, choice: ModelChoice): Promise<boolean> {
 	let switched = false;
+	let thrownError: unknown;
 	try {
 		switched = (await modelSwitcher?.(choice)) === true;
-	} catch {
+	} catch (error) {
+		thrownError = error;
 		switched = false;
 	}
 	if (!switched && ctx.hasUI) {
-		ctx.ui.notify(`Could not switch to ${modelLabel(choice.model)}`, "error");
+		const reason = !modelSwitcher
+			? "model switcher is not ready"
+			: diagnoseModelSwitchFailure(
+					choice.model,
+					ctx.modelRegistry as ModelRegistryLike | undefined,
+					thrownError,
+				);
+		ctx.ui.notify(
+			reason
+				? `Could not switch to ${modelLabel(choice.model)}: ${reason}`
+				: `Could not switch to ${modelLabel(choice.model)}`,
+			"error",
+		);
 	}
 	return switched;
 }

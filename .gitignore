@@ -1,4 +1,11 @@
 node_modules/
 backups/
+archive/
 *.log
+*.tmp
+*.bak
 .claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

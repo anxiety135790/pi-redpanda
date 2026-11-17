@@ -45,6 +45,6 @@ agent 目录，不会碰真实的 `starline.json`。
 - `src/starline/`、`src/tidy/`：两个内联扩展。
 - `src/red-panda-library/*.txt`：16 个启动图案（缺失时用内置图案）。
 - `tests/`、`docs/`、`types/`。
-- `archive/`：非运行素材；`backups/`：本地配置快照（gitignored）。
+- `backups/`：本地配置快照（gitignored）。
 
 重构方案与进度：[docs/REFACTOR-PLAN.md](docs/REFACTOR-PLAN.md)。来源、许可与再分发注意事项：[docs/ATTRIBUTION.md](docs/ATTRIBUTION.md)（对外发布前必须确认上游许可）。
