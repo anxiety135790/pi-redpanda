@@ -43,18 +43,21 @@ async function main() {
     console.error = originalError;
   }
 
-  for (const name of ['rainbow', 'redpanda', 'status', 'starline', 'tidy', 'resilience']) {
+  for (const name of ['rainbow', 'redpanda', 'status', 'starline', 'tidy', 'resilience', 'skill-catalog', 'evidence', 'theme-check']) {
     assert.ok(commands.includes(name), `missing command: /${name} (got ${commands.join(', ')})`);
   }
   assert.ok(events.has('session_start'), 'session_start must be connected');
   assert.ok(events.has('before_agent_start'), 'tool guidance must be injected before each agent run');
   const promptGuidelines = [];
   events.get('before_agent_start')({ systemPromptOptions: { promptGuidelines } });
-  assert.equal(promptGuidelines.length, 4, 'tool discovery guidance must be added');
+  assert.equal(promptGuidelines.length, 7, 'tool discovery and cindy guidance must be added');
   assert.ok(promptGuidelines.some(rule => rule.includes('limit: 1')));
   assert.ok(promptGuidelines.some(rule => rule.includes('mcp__filesystem')));
+  assert.ok(promptGuidelines.some(rule => rule.includes('NOT_RUN')));
+  assert.ok(promptGuidelines.some(rule => rule.includes('skill-catalog.jsonl')));
   events.get('before_agent_start')({ systemPromptOptions: { promptGuidelines } });
-  assert.equal(promptGuidelines.length, 4, 'guidance injection must be idempotent');
+  assert.equal(promptGuidelines.length, 7, 'guidance injection must be idempotent');
+  events.get('before_agent_start')({});
   assert.equal(failures.length, 0, `extension logged init failures: ${failures.join(' | ')}`);
 
   console.log(`PASS: extension loads and registers ${commands.length} commands`);

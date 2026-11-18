@@ -627,6 +627,14 @@ export default function (pi: ExtensionAPI) {
 		return result;
 	};
 
+	const ensureWorkingIndicatorVisible = (ctx: ExtensionContext) => {
+		if (!currentConfig.features.editor) return;
+		const uiWithWorking = ctx.ui as unknown as { setWorkingVisible?: (visible: boolean) => void };
+		if (typeof uiWithWorking.setWorkingVisible === "function") {
+			uiWithWorking.setWorkingVisible(true);
+		}
+	};
+
 	const installUi = (ctx: ExtensionContext) => {
 		if (!isTuiContext(ctx)) return;
 		activeTheme = ctx.ui.theme;
@@ -648,6 +656,7 @@ export default function (pi: ExtensionAPI) {
 		// not the config.
 		setPullBubbleIssues(currentConfig.git.issues);
 		applyConfiguredUi(ctx);
+		ensureWorkingIndicatorVisible(ctx);
 		installMousePatches();
 		refresh();
 	};
@@ -660,6 +669,7 @@ export default function (pi: ExtensionAPI) {
 				applyConfiguredUi(ctx);
 				refresh();
 			}
+			ensureWorkingIndicatorVisible(ctx);
 		});
 	};
 

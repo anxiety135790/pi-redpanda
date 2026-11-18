@@ -9,6 +9,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { installHeader } from "./branding/header.ts";
 import { showBrandingStatus } from "./branding/status.ts";
+import {
+  disableBorderEditor,
+  enableBorderEditor,
+  getBorderEditorConflictState,
+} from "./branding/conflicts.ts";
 import { paintRainbow } from "./starline/rainbow.ts";
 import { isRainbowMode, setRainbowMode } from "./starline/rainbow-state.ts";
 import { showStarlineSettings } from "./starline/settings-command.ts";
@@ -17,6 +22,7 @@ import tidyInit from "./tidy/index.ts";
 import { initResilience } from "./resilience.ts";
 import { checkAndRepairDefaultModelOnStartup } from "./model-health.ts";
 import { initOmpFeatures, type OmpPortControllers } from "./omp/index.ts";
+import { initCindyFeatures, injectCindyPromptGuidelines } from "./cindy/index.ts";
 
 const TOOL_DISCOVERY_GUIDELINES = [
   "Keep tool loading narrow. When using native tool_search, specify an exact tool name when known and pass limit: 1; load additional tools only when needed. If the match is unsuitable, refine the query before widening the limit.",
@@ -26,7 +32,7 @@ const TOOL_DISCOVERY_GUIDELINES = [
 ];
 
 export default function (pi: ExtensionAPI) {
-  const status = { starline: false, tidy: false, resilience: false, omp: false };
+  const status = { starline: false, tidy: false, resilience: false, omp: false, cindy: false };
 
   let starlineController: ReturnType<typeof starlineInit> | undefined;
   let ompControllers: OmpPortControllers = {};
@@ -59,20 +65,36 @@ export default function (pi: ExtensionAPI) {
     console.error("[pi-redpanda] Failed to initialize omp features:", error);
   }
 
+  try {
+    initCindyFeatures(pi);
+    status.cindy = true;
+  } catch (error) {
+    console.error("[pi-redpanda] Failed to initialize cindy features:", error);
+  }
+
   pi.on("before_agent_start", (event, ctx) => {
     const violation = ompControllers.guardrails?.checkLimitViolation();
     if (violation) {
       ctx?.ui?.notify?.(`🛑 预算/时长护栏已触发: ${violation}`, "error");
     }
-    const guidelines = event.systemPromptOptions.promptGuidelines;
-    for (const guideline of TOOL_DISCOVERY_GUIDELINES) {
-      if (!guidelines.includes(guideline)) guidelines.push(guideline);
+    const guidelines = event?.systemPromptOptions?.promptGuidelines;
+    if (Array.isArray(guidelines)) {
+      for (const guideline of TOOL_DISCOVERY_GUIDELINES) {
+        if (!guidelines.includes(guideline)) guidelines.push(guideline);
+      }
+      injectCindyPromptGuidelines(guidelines);
     }
   });
 
   pi.on("session_start", async (_event, ctx) => {
     ctx.ui.notify("🔴 Red Panda 整合主题已加载 [Starline + Tidy 森林版]", "info");
     installHeader(ctx);
+    if (ctx.hasUI && getBorderEditorConflictState() === "active") {
+      ctx.ui.notify(
+        "⚠️ 检测到冲突扩展 border-status-editor.ts（会隐藏工作指示器并覆盖底部栏），可运行 /redpanda disable-border-editor 一键禁用。",
+        "warning",
+      );
+    }
     try {
       await checkAndRepairDefaultModelOnStartup(pi, ctx);
     } catch (error) {
@@ -126,8 +148,19 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("redpanda", {
-    description: "显示小熊猫主题、Starline、Tidy 与字体依赖状态",
-    handler: async (_args, ctx) => {
+    description: "显示小熊猫主题状态，或管理冲突扩展 (/redpanda disable-border-editor | enable-border-editor)",
+    handler: async (args, ctx) => {
+      const sub = (typeof args === "string" ? args : "").trim().toLowerCase();
+      if (sub === "disable-border-editor" || sub === "disable-conflict" || sub === "fix-conflicts") {
+        const res = disableBorderEditor();
+        ctx.ui.notify(res.ok ? `🔧 ${res.message}` : `❌ ${res.message}`, res.ok ? "info" : "error");
+        return;
+      }
+      if (sub === "enable-border-editor" || sub === "restore-border-editor") {
+        const res = enableBorderEditor();
+        ctx.ui.notify(res.ok ? `🔧 ${res.message}` : `❌ ${res.message}`, res.ok ? "info" : "error");
+        return;
+      }
       await showBrandingStatus(ctx, status);
     },
   });
