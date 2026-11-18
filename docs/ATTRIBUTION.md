@@ -4,7 +4,9 @@
 
 - `src/starline/` 源自 **pi-starline**（Starship 风格状态栏、Pill 交互、鼠标层）。
 - `src/tidy/` 源自 **pi-tidy**（工具折叠、圆角消息框、Bash 高亮、干净复制）。
-- `src/branding/`、`src/shared/`、`src/index.ts`：本整合包自己的接线与主题代码。
+- `src/omp/` 移植并适配自 **omp (`v18.22.0`)** 中适合 Pi `ExtensionAPI` 的特性（模型角色与回退链、预算/时长护栏、审批守卫、动效预设、Git 工作流、会话统计与脱敏、TTSR 纠偏、Advisor 旁路审查）。
+- `src/cindy/` 提炼自 **Cindy** 工作流规范（两段式 Skill 索引、交付证据台账、静态主题对比度校验与 Prompt 指引）。
+- `src/branding/`、`src/shared/`、`src/resilience.ts`、`src/model-health.ts`、`src/index.ts`：本整合包自己的接线、主题、冲突检测、重试韧性与模型健康检查代码。
 
 ## 许可状态：未在本仓库确认
 

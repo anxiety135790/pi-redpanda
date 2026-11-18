@@ -1,5 +1,7 @@
 # OMP Feature Porting Plan for `pi-redpanda`
 
+状态：已完成实施与自动化验证（`src/omp/` 9 个模块已接入 `src/index.ts`，`tests/omp-*.cjs` 全部通过）。
+
 本计划将 `omp v18.22.0` 中适合 Pi 扩展层（`ExtensionAPI`）的高价值特性分阶段移植到 `pi-redpanda`。
 
 ## 1. 模块规划 (`src/omp/`)

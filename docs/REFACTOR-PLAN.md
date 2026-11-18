@@ -184,6 +184,14 @@ src/
 - 自动化测试增至 10 个文件，全绿通过（`npm run check`）。
 - P4 许可/来源说明（`docs/ATTRIBUTION.md`）、发布范围（`package.json` files）、打包 dry-run 已验证。
 
+### 后续演进（在 P0–P4 基线之上）
+
+- 新增冲突扩展检测与切换（`src/branding/conflicts.ts`、`/redpanda disable-border-editor|enable-border-editor`）。
+- 新增网络重试韧性与默认模型健康检查/前缀自动修复（`src/resilience.ts`、`src/model-health.ts`、`/resilience`）。
+- 完成 OMP 特性移植（`src/omp/`，详见 [docs/OMP-PORT-PLAN.md](OMP-PORT-PLAN.md)）。
+- 新增 Cindy 工作流（`src/cindy/`：`/skill-catalog`、`/evidence`、`/theme-check` 与系统提示指引）。
+- 自动化测试增至 18 个文件（`npm run check` 全绿通过）。
+
 ### 待验证 / 人工项
 
 - 真实终端验收矩阵（浅色/深色、256 色、窄窗口、鼠标、`/reload`、与其他渲染扩展共存）尚未逐项进行人工交互测试。
