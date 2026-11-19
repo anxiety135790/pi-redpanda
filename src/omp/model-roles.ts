@@ -98,24 +98,24 @@ export function initModelRoles(pi: ExtensionAPI) {
 		const roles = getEffectiveRoles();
 		const spec = roles[role];
 		if (!spec) {
-			return { ok: false, message: `未配置角色 "${role}"，请先使用 /role set ${role} <provider/modelId>` };
+			return { ok: false, message: `Role "${role}" is not configured; run /role set ${role} <provider/modelId> first` };
 		}
 		const registry = ctx.modelRegistry as ModelRegistryLike | undefined;
 		const target = resolveModelSpec(spec, registry);
 		if (!target) {
-			return { ok: false, message: `无法解析角色 "${role}" 的模型: ${spec}` };
+			return { ok: false, message: `Unable to resolve model for role "${role}": ${spec}` };
 		}
 		if (registry?.hasConfiguredAuth && !registry.hasConfiguredAuth(target)) {
-			return { ok: false, message: `模型 ${target.provider}/${target.id} 缺少鉴权配置` };
+			return { ok: false, message: `Model ${target.provider}/${target.id} is missing authentication configuration` };
 		}
 		if (typeof pi.setModel !== "function") {
-			return { ok: false, message: "当前运行环境不支持 pi.setModel" };
+			return { ok: false, message: "Current runtime does not support pi.setModel" };
 		}
 		const switched = await pi.setModel(target as Parameters<ExtensionAPI["setModel"]>[0]);
 		if (!switched) {
-			return { ok: false, message: `切换模型失败: ${target.provider}/${target.id}` };
+			return { ok: false, message: `Failed to switch model: ${target.provider}/${target.id}` };
 		}
-		return { ok: true, message: `已切换到角色 [${role}] → ${target.provider}/${target.id}` };
+		return { ok: true, message: `Switched to role [${role}] -> ${target.provider}/${target.id}` };
 	};
 
 	const maybeTriggerFallback = async (ctx: ExtensionContext, reason: string) => {
@@ -141,7 +141,7 @@ export function initModelRoles(pi: ExtensionAPI) {
 			consecutiveErrors = 0;
 			triedFallbackKeys.add(`${candidate.provider}/${candidate.id}`);
 			ctx.ui?.notify?.(
-				`🔁 模型容灾回退 (${reason})：${currentKey ?? "unknown"} → ${candidate.provider}/${candidate.id}`,
+				`🔁 Model fallback (${reason}): ${currentKey ?? "unknown"} -> ${candidate.provider}/${candidate.id}`,
 				"warning",
 			);
 		}
@@ -194,14 +194,14 @@ export function initModelRoles(pi: ExtensionAPI) {
 		const ok = await pi.setModel(target as Parameters<ExtensionAPI["setModel"]>[0]);
 		if (ok) {
 			ctx.ui?.notify?.(
-				`⚡ Prewalk: 检测到首次 ${event.toolName}，已自动切换至 [${targetRole}] ${target.provider}/${target.id}`,
+				`⚡ Prewalk: Detected first ${event.toolName}; automatically switched to [${targetRole}] ${target.provider}/${target.id}`,
 				"info",
 			);
 		}
 	});
 
 	pi.registerCommand("role", {
-		description: "模型角色管理与切换（/role <smol|slow|plan|set|prewalk|fallback>）",
+		description: "Manage and switch model roles (/role <smol|slow|plan|set|prewalk|fallback>)",
 		handler: async (args, ctx) => {
 			const raw = (typeof args === "string" ? args : "").trim();
 			const parts = raw ? raw.split(/\s+/) : [];
@@ -213,15 +213,15 @@ export function initModelRoles(pi: ExtensionAPI) {
 				const current = (ctx as Partial<ExtensionContext>).model as ModelLike | undefined;
 				const roleLines = Object.entries(roles).filter(([, v]) => Boolean(v));
 				const lines = [
-					`🎭 模型角色与容灾状态 (Model Roles):`,
-					`- 当前模型: ${modelKey(current) ?? "未选中"}`,
-					`- Prewalk (首次 edit/write 自动切至 ${cfg.prewalk.targetRole}): ${isPrewalkEnabled() ? "开启" : "关闭"}`,
-					`- 模型回退链 (Fallback): ${cfg.modelFallback.enabled ? `开启 (阈值 ${cfg.modelFallback.consecutiveErrorsThreshold})` : "关闭"}`,
+					`🎭 Model Roles & Fallback Status:`,
+					`- Current model: ${modelKey(current) ?? "none"}`,
+					`- Prewalk (auto-switch to ${cfg.prewalk.targetRole} on first edit/write): ${isPrewalkEnabled() ? "enabled" : "disabled"}`,
+					`- Model fallback chains: ${cfg.modelFallback.enabled ? `enabled (threshold ${cfg.modelFallback.consecutiveErrorsThreshold})` : "disabled"}`,
 					...(roleLines.length > 0
-						? roleLines.map(([k, v]) => `- [${k}] → ${v}`)
-						: ["- 暂未配置角色映射"]),
+						? roleLines.map(([k, v]) => `- [${k}] -> ${v}`)
+						: ["- No role mappings configured yet"]),
 					"",
-					"用法: /role <角色名> | /role set <角色名> <provider/modelId> | /role prewalk <on|off|toggle> | /role fallback <on|off|toggle>",
+					"Usage: /role <role> | /role set <role> <provider/modelId> | /role prewalk <on|off|toggle> | /role fallback <on|off|toggle>",
 				];
 				ctx.ui.notify(lines.join("\n"), "info");
 				return;
@@ -231,14 +231,14 @@ export function initModelRoles(pi: ExtensionAPI) {
 				const roleName = parts[1]?.trim();
 				const modelSpec = parts[2]?.trim();
 				if (!roleName || !modelSpec) {
-					ctx.ui.notify("用法: /role set <角色名> <provider/modelId>", "warning");
+					ctx.ui.notify("Usage: /role set <role> <provider/modelId>", "warning");
 					return;
 				}
 				updateOmpConfig((cur) => ({
 					...cur,
 					modelRoles: { ...cur.modelRoles, [roleName]: modelSpec },
 				}));
-				ctx.ui.notify(`✅ 已保存角色 [${roleName}] → ${modelSpec}`, "info");
+				ctx.ui.notify(`✅ Saved role [${roleName}] -> ${modelSpec}`, "info");
 				return;
 			}
 
@@ -251,7 +251,7 @@ export function initModelRoles(pi: ExtensionAPI) {
 						enabled: mode === "on" ? true : mode === "off" ? false : !cur.prewalk.enabled,
 					},
 				}));
-				ctx.ui.notify(`⚡ Prewalk 已${next.prewalk.enabled ? "开启" : "关闭"}`, "info");
+				ctx.ui.notify(`⚡ Prewalk ${next.prewalk.enabled ? "enabled" : "disabled"}`, "info");
 				return;
 			}
 
@@ -264,7 +264,7 @@ export function initModelRoles(pi: ExtensionAPI) {
 						enabled: mode === "on" ? true : mode === "off" ? false : !cur.modelFallback.enabled,
 					},
 				}));
-				ctx.ui.notify(`🔁 模型容灾回退链已${next.modelFallback.enabled ? "开启" : "关闭"}`, "info");
+				ctx.ui.notify(`🔁 Model fallback chains ${next.modelFallback.enabled ? "enabled" : "disabled"}`, "info");
 				return;
 			}
 

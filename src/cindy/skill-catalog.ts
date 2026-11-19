@@ -184,7 +184,7 @@ export function searchSkillCatalog(query: string, entries: SkillCatalogEntry[]):
 
 export function initSkillCatalog(pi: ExtensionAPI) {
 	pi.registerCommand("skill-catalog", {
-		description: "生成或检索两段式 Skill 索引 (skill-catalog.jsonl)",
+		description: "Build or search the two-stage skill catalog (skill-catalog.jsonl)",
 		handler: async (args, ctx) => {
 			const raw = typeof args === "string" ? args.trim() : "";
 			const catalogPath = getSkillCatalogPath();
@@ -192,7 +192,7 @@ export function initSkillCatalog(pi: ExtensionAPI) {
 			if (!raw || raw.toLowerCase() === "rebuild") {
 				const entries = buildSkillCatalog(undefined, catalogPath);
 				ctx.ui?.notify?.(
-					`📚 已重建 Skill 索引: ${entries.length} 个 Skill\n路径: ${catalogPath}`,
+					`📚 Rebuilt skill catalog: ${entries.length} skill(s)\nPath: ${catalogPath}`,
 					"info",
 				);
 				return;
@@ -201,13 +201,13 @@ export function initSkillCatalog(pi: ExtensionAPI) {
 			const searchMatch = raw.match(/^search(?:\s+(.*))?$/i);
 			const query = searchMatch ? (searchMatch[1] ?? "").trim() : raw;
 			if (searchMatch && !query) {
-				ctx.ui?.notify?.("用法: /skill-catalog search <关键词> 或 /skill-catalog rebuild", "info");
+				ctx.ui?.notify?.("Usage: /skill-catalog search <keywords> or /skill-catalog rebuild", "info");
 				return;
 			}
 			const entries = buildSkillCatalog(undefined, catalogPath);
 			const matches = searchSkillCatalog(query, entries);
 			if (matches.length === 0) {
-				ctx.ui?.notify?.(`🔍 未找到匹配 "${query}" 的 Skill（共索引 ${entries.length} 个）`, "info");
+				ctx.ui?.notify?.(`🔍 No skills matched "${query}" (${entries.length} indexed)`, "info");
 				return;
 			}
 
@@ -215,10 +215,10 @@ export function initSkillCatalog(pi: ExtensionAPI) {
 				.slice(0, 8)
 				.map(
 					(m) =>
-						`- ${m.name} (${m.slug}) [L${m.bodyStartLine}]: ${m.description || "无描述"}\n  ${m.filePath}`,
+						`- ${m.name} (${m.slug}) [L${m.bodyStartLine}]: ${m.description || "No description"}\n  ${m.filePath}`,
 				)
 				.join("\n");
-			ctx.ui?.notify?.(`🔍 Skill 检索结果 (${matches.length} 项):\n${preview}`, "info");
+			ctx.ui?.notify?.(`🔍 Skill search results (${matches.length}):\n${preview}`, "info");
 		},
 	});
 }

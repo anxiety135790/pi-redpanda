@@ -1,113 +1,113 @@
 # Pi Red Panda
 
-面向 [Pi](https://github.com/earendil-works/pi-coding-agent) 的整合显示与工作流增强扩展：集成了 **Starline**（Starship 风格状态栏、编辑器边框、Pill 交互与鼠标支持）与 **Tidy**（工具输出折叠、圆角消息框、Bash 语法高亮、干净复制），并提供小熊猫启动视觉、分阶段运行状态提示、模型健康检查与网络重试韧性、角色/预算/审批/Git 工作流等增强能力。
+An integrated display and workflow enhancement extension for [Pi](https://github.com/earendil-works/pi-coding-agent): bundles **Starline** (Starship-style status bar, editor border, pill interactions, and mouse support) and **Tidy** (tool output folding, rounded message frames, Bash syntax highlighting, and clean copy), alongside Red Panda startup visuals, staged running status indicators, model health checks and network retry resilience, model roles, budget guardrails, approval guards, Git workflows, and more.
 
-## 功能特性
+## Features
 
-- **统一视觉与编辑器增强**：随机小熊猫启动图案、可选 `/rainbow` 彩虹装饰、圆角消息框、工具折叠、干净复制模式与冲突扩展检测（`border-status-editor.ts`）。
-- **分阶段运行状态提示**：在输入框顶部边框实时显示当前阶段（等待模型响应、30s 拥堵预警、思考/生成中、工具执行与耗时）。
-- **网络韧性与模型健康检查**：启动时校验默认模型配置并自动修复冗余 `provider/` 前缀；提供 `/resilience` 一键注入重试策略与清理失效缓存。
-- **角色、预算与安全护栏**：支持 `modelRoles` 角色切换与 `fallbackChains` 容灾回退、会话费用/时长预算护栏、工具审批守卫、动效预设、Git 工作流辅助、TTSR 规则纠偏与 Advisor 旁路审查。
-- **工作流与交付校验**：支持两段式 Skill 索引检索、交付证据台账（`PASS` / `FAIL` / `STALE` / `NOT_RUN` / `UNKNOWN`）与主题 HEX 对比度静态校验。
+- **Unified Visuals & Editor Enhancements**: Random Red Panda startup mascots, optional `/rainbow` decoration, rounded message frames, tool folding, clean copy mode, and conflicting extension detection (`border-status-editor.ts`).
+- **Staged Running Status Indicator**: Displays the current phase on the top editor border in real time (waiting for model response, 30s congestion warning, thinking/streaming, tool execution, and elapsed time).
+- **Network Resilience & Model Health**: Validates default model configuration on startup and auto-repairs redundant `provider/` prefixes; provides `/resilience` for one-step retry policy injection and stale cache cleanup.
+- **Model Roles, Guardrails & Safety**: Supports `modelRoles` switching and `fallbackChains` failover, session cost/duration budget guardrails, tool approval guards, motion presets, Git workflow helpers, TTSR stream rule steering, and Advisor passive review.
+- **Workflow & Delivery Verification**: Supports two-stage skill catalog search, a delivery evidence ledger (`PASS` / `FAIL` / `STALE` / `NOT_RUN` / `UNKNOWN`), and static theme HEX contrast validation.
 
-## 命令一览
+## Commands
 
-### 外观与状态
+### Appearance & Status
 
-| 命令 | 说明 |
+| Command | Description |
 | --- | --- |
-| `/starline` | 打开 Starline 设置菜单（含 `Rainbow theme` 开关） |
-| `/rainbow` | 无参数打开设置菜单；`/rainbow on\|off\|toggle` 幂等切换彩虹装饰并持久化 |
-| `/tidy` | 打开 Tidy 设置与状态 |
-| `/redpanda` / `/status` | 查看整合状态；支持 `/redpanda disable-border-editor` 与 `enable-border-editor` 切换冲突扩展 |
-| `/reload` | 重新加载源码修改 |
+| `/starline` | Open Starline settings menu (includes the `Rainbow theme` toggle) |
+| `/rainbow` | Open settings menu when called without arguments; `/rainbow on\|off\|toggle` idempotently toggles rainbow decoration and persists it |
+| `/tidy` | Open Tidy settings and status |
+| `/redpanda` / `/status` | View integrated status; supports `/redpanda disable-border-editor` and `enable-border-editor` to toggle conflicting extensions |
+| `/reload` | Reload source modifications |
 
-### 韧性与模型健康
+### Resilience & Model Health
 
-| 命令 | 说明 |
+| Command | Description |
 | --- | --- |
-| `/resilience` | 查看重试策略与默认模型健康状态 |
-| `/resilience apply` | 写入重试策略并修复异常默认模型前缀 |
-| `/resilience fix-model` | 同步默认模型配置并清理 `models-store.json` 失效缓存 |
+| `/resilience` | Inspect retry policy and default model health status |
+| `/resilience apply` | Write retry policy and repair invalid default model prefix |
+| `/resilience fix-model` | Sync default model configuration and clean stale `models-store.json` cache |
 
-### 角色、护栏与会话工具
+### Roles, Guardrails & Session Utilities
 
-| 命令 | Flag | 说明 |
+| Command | Flag | Description |
 | --- | --- | --- |
-| `/role` | `--smol`, `--slow`, `--prewalk` | `modelRoles` 角色切换、`prewalk` 自动切模与 `fallbackChains` 回退 |
-| `/budget` | `--warn-cost`, `--max-cost`, `--max-time` | 会话费用与运行时长预算护栏 |
-| `/approval` | `--approval-mode` | 工具调用审批模式（`yolo` / `write` / `always-ask` / `always-ask-cached`） |
-| `/motion` | `--motion` | 动效预设（`full` / `reduced` / `none`）与思考块显示控制 |
-| `/commit` | — | Git 辅助提交 |
-| `/worktree` | — | Git 分支工作树管理 |
-| `/stats` | — | 当前会话用量统计 |
-| `/anonymize` | — | 会话记录脱敏导出 |
-| `/ttsr` | — | TTSR 流式规则纠偏 |
-| `/advisor` | `--advisor` | Advisor 旁路轻量审查 |
+| `/role` | `--smol`, `--slow`, `--prewalk` | `modelRoles` switching, `prewalk` auto-switch, and `fallbackChains` failover |
+| `/budget` | `--warn-cost`, `--max-cost`, `--max-time` | Session cost and duration budget guardrails |
+| `/approval` | `--approval-mode` | Tool call approval mode (`yolo` / `write` / `always-ask` / `always-ask-cached`) |
+| `/motion` | `--motion` | Motion preset (`full` / `reduced` / `none`) and hidden thinking label control |
+| `/commit` | — | Git commit helper |
+| `/worktree` | — | Git branch worktree management |
+| `/stats` | — | Current session usage statistics |
+| `/anonymize` | — | Export sanitized session log |
+| `/ttsr` | — | Time-Traveling Stream Rules (TTSR) steering & blocking |
+| `/advisor` | `--advisor` | Advisor passive side-channel review |
 
-### 索引、证据与主题校验
+### Catalog, Evidence & Theme Check
 
-| 命令 | 说明 |
+| Command | Description |
 | --- | --- |
-| `/skill-catalog` | 生成或检索两段式 Skill 索引（`<agent-dir>/skill-catalog.jsonl`），支持 `rebuild` 与 `search <关键词>` |
-| `/evidence` | 查看当前会话交付验证台账（`PASS` / `FAIL` / `STALE` / `NOT_RUN` / `UNKNOWN`），支持 `reset` |
-| `/theme-check` | 静态校验 Red Panda 主题配色对比度与图案资源 |
+| `/skill-catalog` | Build or search the two-stage skill catalog (`<agent-dir>/skill-catalog.jsonl`); supports `rebuild` and `search <keywords>` |
+| `/evidence` | View the delivery verification ledger for the current session (`PASS` / `FAIL` / `STALE` / `NOT_RUN` / `UNKNOWN`); supports `reset` |
+| `/theme-check` | Statically validate Red Panda theme HEX contrast and mascot assets |
 
-## 配置位置
+## Configuration Paths
 
-`<agent-dir>` 默认为 `~/.pi/agent`（可通过环境变量 `PI_CODING_AGENT_DIR` 覆盖）：
+`<agent-dir>` defaults to `~/.pi/agent` (overridable via `PI_CODING_AGENT_DIR`):
 
-- **Starline**：`<agent-dir>/starline.json`（含 `features.rainbow` 等选项）
-- **Tidy / 重试策略**：`<agent-dir>/settings.json` 中的 `tidy`、`retry`、`defaultModel`
-- **角色与护栏**：`<agent-dir>/redpanda-omp.json`
-- **Skill 索引**：`<agent-dir>/skill-catalog.jsonl`
+- **Starline**: `<agent-dir>/starline.json` (including `features.rainbow`, etc.)
+- **Tidy / Retry Policy**: `tidy`, `retry`, and `defaultModel` in `<agent-dir>/settings.json`
+- **Roles & Guardrails**: `<agent-dir>/redpanda-omp.json`
+- **Skill Catalog**: `<agent-dir>/skill-catalog.jsonl`
 
-> 字体（Nerd Font 图标、CJK 字符）由终端提供，本扩展不安装任何系统字体。
+> Fonts (Nerd Font icons, CJK glyphs) are provided by your terminal; this extension does not install any system fonts.
 
-## 开发与测试
+## Development & Testing
 
 ```bash
-npm install          # 安装类型检查与测试所需的 devDependencies
-npm run typecheck    # 运行 tsc -p tsconfig.json
-npm test             # 运行 tests/run.cjs（当前覆盖 19 个测试文件）
-npm run check        # 依次执行 typecheck 与 test
+npm install          # Install devDependencies for typechecking and tests
+npm run typecheck    # Run tsc -p tsconfig.json
+npm test             # Run tests/run.cjs (currently covers 19 test files)
+npm run check        # Run typecheck followed by test
 ```
 
-- 测试通过 `jiti` 加载 TypeScript 源码与 Pi 组件；可通过 `PI_TEST_MODULES=<pi node_modules>` 指定宿主 Pi 的依赖目录。
-- 测试默认在临时目录读写配置，不会修改真实的 `<agent-dir>/starline.json`。
+- Tests load TypeScript source and Pi components via `jiti`; set `PI_TEST_MODULES=<pi node_modules>` to point to the host Pi dependency directory.
+- Tests read and write configs in temporary directories by default and do not modify your real `<agent-dir>/starline.json`.
 
-## 目录结构
+## Directory Structure
 
 ```text
 src/
-  index.ts               # 扩展入口：模块初始化、命令注册、生命周期与指引注入
-  resilience.ts          # /resilience 命令与重试策略注入
-  model-health.ts        # 默认模型校验、前缀修复与失效缓存清理
-  branding/              # 启动头部、图案加载、状态面板与冲突扩展管理
-  shared/                # 主题 token / HEX 着色工具
-  starline/              # 状态栏、编辑器边框、分阶段运行指示器与鼠标支持
-  tidy/                  # 工具折叠、消息框与干净复制
-  omp/                   # 模型角色、预算护栏、审批、动效、Git、会话工具、TTSR、Advisor
-  cindy/                 # Skill 索引、交付证据台账、主题校验与提示词指引
-  red-panda-library/     # 启动 ASCII 图案资源
-tests/                   # 自动化测试套件
-docs/                    # 归因说明与设计文档
-types/                   # 类型声明补充
+  index.ts               # Extension entry: module initialization, command registration, lifecycle & guideline injection
+  resilience.ts          # /resilience command and retry policy injection
+  model-health.ts        # Default model validation, prefix repair, and stale cache cleanup
+  branding/              # Startup header, mascot loader, status panel, and conflict management
+  shared/                # Theme token / HEX painting utilities
+  starline/              # Status bar, editor border, staged running indicator, and mouse support
+  tidy/                  # Tool folding, message frames, and clean copy
+  omp/                   # Model roles, budget guardrails, approval, motion, Git, session tools, TTSR, Advisor
+  cindy/                 # Skill catalog, delivery evidence ledger, theme check, and prompt guidelines
+  red-panda-library/     # Startup ASCII mascot assets
+tests/                   # Automated test suite
+docs/                    # Attribution and design documentation
+types/                   # Type declaration supplements
 ```
 
-## 开源声明与致谢
+## Attribution & Acknowledgements
 
-本项目包含对以下上游开源项目/扩展的源码内联、移植或规范适配，原作者与各上游项目保留其各自完整的版权与许可权利：
+This project inlines, ports, or adapts source code and specifications from the following upstream open-source projects/extensions; the original authors and upstream projects retain all their respective copyrights and license rights:
 
-- **pi-starline**（`src/starline/`）：Starship 风格状态栏、Pill 交互与鼠标支持。
-- **pi-tidy**（`src/tidy/`）：工具输出折叠、圆角消息框与干净复制。
-- **omp**（`src/omp/`，参考 `v18.22.0`）：模型角色与回退链、预算/时长护栏、审批守卫、动效预设、Git 工作流、会话工具、TTSR 与 Advisor 特性适配。
-- **Pi (`@earendil-works/pi-coding-agent` / `@earendil-works/pi-tui`)**：扩展运行宿主与 TUI 基础组件。
+- **pi-starline** (`src/starline/`): Starship-style status bar, pill interactions, and mouse support.
+- **pi-tidy** (`src/tidy/`): Tool output folding, rounded message frames, and clean copy.
+- **omp** (`src/omp/`, referencing `v18.22.0`): Model roles & fallback chains, budget/duration guardrails, approval guards, motion presets, Git workflows, session utilities, TTSR, and Advisor features.
+- **Pi (`@earendil-works/pi-coding-agent` / `@earendil-works/pi-tui`)**: Extension runtime host and core TUI components.
 
-各模块的详细来源与上游许可核对清单见 [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md)。
+See [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) for detailed module provenance and upstream license verification.
 
-## 许可证
+## License
 
-本项目基于 [MIT License](LICENSE) 开源（并在 `package.json` 中声明 `"license": "MIT"`）。
+This project is open-sourced under the [MIT License](LICENSE) (declared as `"license": "MIT"` in `package.json`).
 
-所包含或适配的第三方开源组件（`pi-starline`、`pi-tidy`、`oh-my-pi`）均为 **MIT License**，彼此之间无再分发冲突；对应的原始版权声明与许可原文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md)。
+All included or adapted third-party open-source components (`pi-starline`, `pi-tidy`, `oh-my-pi`) are licensed under the **MIT License** with no redistribution conflicts; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) for original copyright notices and full license texts.

@@ -42,7 +42,7 @@ export function disableBorderEditor(agentDir = getAgentDir()): ConflictActionRes
 			ok: true,
 			changed: false,
 			state: "absent",
-			message: `未检测到 ${BORDER_EDITOR_FILE}，无需禁用。`,
+			message: `${BORDER_EDITOR_FILE} was not detected; no need to disable.`,
 		};
 	}
 	if (current === "disabled") {
@@ -50,7 +50,7 @@ export function disableBorderEditor(agentDir = getAgentDir()): ConflictActionRes
 			ok: true,
 			changed: false,
 			state: "disabled",
-			message: `${BORDER_EDITOR_FILE} 已处于禁用状态 (${BORDER_EDITOR_DISABLED})。`,
+			message: `${BORDER_EDITOR_FILE} is already disabled (${BORDER_EDITOR_DISABLED}).`,
 		};
 	}
 	try {
@@ -59,14 +59,14 @@ export function disableBorderEditor(agentDir = getAgentDir()): ConflictActionRes
 			ok: true,
 			changed: true,
 			state: "disabled",
-			message: `已禁用 ${BORDER_EDITOR_FILE} → ${BORDER_EDITOR_DISABLED}；请运行 /reload 生效。`,
+			message: `Disabled ${BORDER_EDITOR_FILE} -> ${BORDER_EDITOR_DISABLED}; run /reload to apply.`,
 		};
 	} catch (err) {
 		return {
 			ok: false,
 			changed: false,
 			state: "active",
-			message: `禁用失败: ${err instanceof Error ? err.message : String(err)}`,
+			message: `Failed to disable: ${err instanceof Error ? err.message : String(err)}`,
 		};
 	}
 }
@@ -79,7 +79,7 @@ export function enableBorderEditor(agentDir = getAgentDir()): ConflictActionResu
 			ok: true,
 			changed: false,
 			state: "active",
-			message: `${BORDER_EDITOR_FILE} 当前已启用。`,
+			message: `${BORDER_EDITOR_FILE} is currently enabled.`,
 		};
 	}
 	if (current === "absent") {
@@ -87,7 +87,7 @@ export function enableBorderEditor(agentDir = getAgentDir()): ConflictActionResu
 			ok: true,
 			changed: false,
 			state: "absent",
-			message: `未找到 ${BORDER_EDITOR_DISABLED}，无法恢复。`,
+			message: `${BORDER_EDITOR_DISABLED} not found; cannot restore.`,
 		};
 	}
 	try {
@@ -96,14 +96,14 @@ export function enableBorderEditor(agentDir = getAgentDir()): ConflictActionResu
 			ok: true,
 			changed: true,
 			state: "active",
-			message: `已恢复 ${BORDER_EDITOR_FILE}；请运行 /reload 生效。`,
+			message: `Restored ${BORDER_EDITOR_FILE}; run /reload to apply.`,
 		};
 	} catch (err) {
 		return {
 			ok: false,
 			changed: false,
 			state: "disabled",
-			message: `恢复失败: ${err instanceof Error ? err.message : String(err)}`,
+			message: `Failed to restore: ${err instanceof Error ? err.message : String(err)}`,
 		};
 	}
 }

@@ -71,9 +71,9 @@ export function initApprovalGuard(pi: ExtensionAPI) {
 		}
 
 		const summary = summarizeToolCall(event.toolName, event.input);
-		const approved = await ctx.ui.confirm("工具调用审批 (Approval Guard)", `允许执行 ${summary} 吗？`);
+		const approved = await ctx.ui.confirm("Tool Approval Guard", `Allow executing ${summary}?`);
 		if (!approved) {
-			return { block: true, reason: `用户拒绝执行工具调用 (${summary})` };
+			return { block: true, reason: `User denied tool call (${summary})` };
 		}
 
 		if (mode === "always-ask-cached") {
@@ -82,15 +82,15 @@ export function initApprovalGuard(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("approval", {
-		description: "设置工具审批模式（/approval [yolo|write|always-ask|always-ask-cached|clear-cache]）",
+		description: "Configure tool approval mode (/approval [yolo|write|always-ask|always-ask-cached|clear-cache])",
 		handler: async (args, ctx) => {
 			const arg = (typeof args === "string" ? args : "").trim().toLowerCase();
 			if (!arg) {
 				const mode = getEffectiveMode();
 				ctx.ui.notify(
-					`🛡️ 当前工具审批模式: ${mode}\n` +
-						`已缓存签名数: ${sessionApprovedSignatures.size}\n\n` +
-						"可选模式: yolo（全自动）| write（仅拦截 bash/write/edit）| always-ask（每次询问）| always-ask-cached（同类仅问一次）| clear-cache",
+					`🛡️ Current tool approval mode: ${mode}\n` +
+						`Cached signatures: ${sessionApprovedSignatures.size}\n\n` +
+						"Modes: yolo (auto) | write (prompt on bash/write/edit) | always-ask (every call) | always-ask-cached (once per signature) | clear-cache",
 					"info",
 				);
 				return;
@@ -98,17 +98,17 @@ export function initApprovalGuard(pi: ExtensionAPI) {
 
 			if (arg === "clear-cache") {
 				sessionApprovedSignatures.clear();
-				ctx.ui.notify("🧹 已清空当前会话审批缓存", "info");
+				ctx.ui.notify("🧹 Cleared session approval cache", "info");
 				return;
 			}
 
 			if (arg !== "yolo" && arg !== "write" && arg !== "always-ask" && arg !== "always-ask-cached") {
-				ctx.ui.notify("用法: /approval [yolo|write|always-ask|always-ask-cached|clear-cache]", "warning");
+				ctx.ui.notify("Usage: /approval [yolo|write|always-ask|always-ask-cached|clear-cache]", "warning");
 				return;
 			}
 
 			updateOmpConfig((cur) => ({ ...cur, approval: { mode: arg } }));
-			ctx.ui.notify(`🛡️ 已切换工具审批模式为: ${arg}`, "info");
+			ctx.ui.notify(`🛡️ Switched tool approval mode to: ${arg}`, "info");
 		},
 	});
 }

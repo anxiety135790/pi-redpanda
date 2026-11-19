@@ -447,9 +447,9 @@ export function routeGroupedMouse(tool: GroupedTool, event: any, routing: MouseR
         closeGroupJobDetails(tool);
         for (const member of closeGroup(tool)) routing.asPointer(() => (member as GroupedTool).setExpanded(false));
       }
-      // 行几何变了，上一帧的高亮不再对应原来那一行
+      // Row geometry changed, so the previous frame's highlight no longer matches that row
       setHover(null, null);
-      // 层级是跨组件的状态;pi 每帧都重渲染整个 transcript,请求一帧即可
+      // Level is cross-component state; pi re-renders the whole transcript each frame, so requesting one frame is enough
       tool.ui?.requestRender?.();
       return { handled: true };
     }
@@ -461,7 +461,7 @@ export function routeGroupedMouse(tool: GroupedTool, event: any, routing: MouseR
     // under a folded header, which opens the group on the way.
     openGroup(tool);
     setHover(null, null);
-    // 走 setExpanded 而不是直接改字段:pi 的 updateDisplay 才会重建盒子
+    // Call setExpanded rather than mutating fields directly so pi's updateDisplay rebuilds the box
     routing.asPointer(() => tool.setExpanded(true));
     tool.ui?.requestRender?.();
     return { handled: true };

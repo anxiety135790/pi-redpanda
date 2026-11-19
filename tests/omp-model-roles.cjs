@@ -102,7 +102,7 @@ async function main() {
       await fn({ status: 500, headers: {} }, makeCtx());
     }
     assert.equal(`${currentModel.provider}/${currentModel.id}`, 'p2/backup-model');
-    assert.ok(notifications.some(n => n.msg.includes('模型容灾回退')));
+    assert.ok(notifications.some(n => n.msg.includes('Model fallback')));
 
     console.log('PASS: omp model-roles, prewalk, and fallbackChains verified');
   } finally {

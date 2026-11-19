@@ -47,23 +47,23 @@ export function initMotion(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("motion", {
-		description: "设置 TUI 动效预设（/motion [full|reduced|none]）",
+		description: "Set TUI animation preset (/motion [full|reduced|none])",
 		handler: async (args, ctx) => {
 			const arg = (typeof args === "string" ? args : "").trim().toLowerCase();
 			if (!arg) {
 				ctx.ui.notify(
-					`🎞️ 当前动效预设: ${getEffectiveMotion()}\n可选: full（默认）| reduced（低频 250ms）| none（静态无闪烁）`,
+					`🎞️ Current motion preset: ${getEffectiveMotion()}\nOptions: full (default) | reduced (250ms) | none (static)`,
 					"info",
 				);
 				return;
 			}
 			if (arg !== "full" && arg !== "reduced" && arg !== "none") {
-				ctx.ui.notify("用法: /motion [full|reduced|none]", "warning");
+				ctx.ui.notify("Usage: /motion [full|reduced|none]", "warning");
 				return;
 			}
 			updateOmpConfig((cur) => ({ ...cur, motion: arg }));
 			applyMotionPreset(arg, ctx);
-			ctx.ui.notify(`🎞️ 已将动效预设切换为: ${arg}`, "info");
+			ctx.ui.notify(`🎞️ Switched motion preset to: ${arg}`, "info");
 		},
 	});
 }

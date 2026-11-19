@@ -103,7 +103,7 @@ export function runThemeCheck(options?: {
 			const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
 			if (settings.tidy) collectHexStrings(settings.tidy, "settings.tidy", hexCandidates);
 		} catch (err) {
-			errors.push(`settings.json 解析失败: ${err instanceof Error ? err.message : String(err)}`);
+			errors.push(`Failed to parse settings.json: ${err instanceof Error ? err.message : String(err)}`);
 		}
 	}
 
@@ -113,15 +113,15 @@ export function runThemeCheck(options?: {
 			const starline = JSON.parse(fs.readFileSync(starlinePath, "utf8")) as Record<string, unknown>;
 			collectHexStrings(starline, "starline", hexCandidates);
 		} catch (err) {
-			errors.push(`starline.json 解析失败: ${err instanceof Error ? err.message : String(err)}`);
+			errors.push(`Failed to parse starline.json: ${err instanceof Error ? err.message : String(err)}`);
 		}
 	}
 
 	for (const { path: keyPath, value } of hexCandidates) {
 		const valid = parseHexRgb(value) !== null;
 		if (!valid) {
-			errors.push(`无效 HEX 颜色 ${keyPath}: ${value}`);
-			findings.push({ path: keyPath, hex: value, valid: false, warning: "无效 HEX 格式" });
+			errors.push(`Invalid HEX color ${keyPath}: ${value}`);
+			findings.push({ path: keyPath, hex: value, valid: false, warning: "Invalid HEX format" });
 			continue;
 		}
 		const contrastDark = contrastRatio(value, "#1a1b26") ?? undefined;
@@ -137,33 +137,33 @@ export function runThemeCheck(options?: {
 			valid: true,
 			contrastDark,
 			contrastLight,
-			warning: lowBoth ? "在深色/浅色背景下对比度均低于 3.0" : undefined,
+			warning: lowBoth ? "Contrast ratio below 3.0 on both dark and light backgrounds" : undefined,
 		});
 	}
 
 	let mascotCount = 0;
 	if (!fs.existsSync(mascotDir)) {
-		errors.push(`图案目录不存在: ${mascotDir}`);
+		errors.push(`Mascot directory does not exist: ${mascotDir}`);
 	} else {
 		try {
 			const files = fs.readdirSync(mascotDir).filter((f) => f.endsWith(".txt"));
 			for (const file of files) {
 				const content = fs.readFileSync(path.join(mascotDir, file), "utf8").trim();
 				if (content.length > 0) mascotCount += 1;
-				else errors.push(`空图案文件: ${file}`);
+				else errors.push(`Empty mascot file: ${file}`);
 			}
 			if (mascotCount === 0) {
-				errors.push(`未找到有效 .txt 图案文件: ${mascotDir}`);
+				errors.push(`No valid .txt mascot files found: ${mascotDir}`);
 			}
 		} catch (err) {
-			errors.push(`读取图案目录失败: ${err instanceof Error ? err.message : String(err)}`);
+			errors.push(`Failed to read mascot directory: ${err instanceof Error ? err.message : String(err)}`);
 		}
 	}
 
 	return {
 		ok: errors.length === 0,
-		checked: ["settings.json / starline.json JSON 语法", "HEX 颜色格式", "深/浅背景 WCAG 对比度", "小熊猫启动图案资源完整性"],
-		unchecked: ["终端真彩色 (24-bit) 实际渲染", "Nerd Font 与 CJK 字体字形缺失", "Pi 宿主主题动态 token 运行时解析"],
+		checked: ["settings.json / starline.json JSON syntax", "HEX color format", "Dark/light background WCAG contrast", "Red Panda mascot asset integrity"],
+		unchecked: ["Terminal truecolor (24-bit) actual rendering", "Missing Nerd Font / CJK glyphs", "Pi host theme dynamic token runtime resolution"],
 		findings,
 		mascotCount,
 		errors,
@@ -172,27 +172,27 @@ export function runThemeCheck(options?: {
 
 export function formatThemeCheckReport(report: ThemeCheckReport): string {
 	const lines = [
-		`🎨 Red Panda 主题校验 (${report.ok ? "PASS" : "FAIL"})`,
-		`- 已校验: ${report.checked.join("、")}`,
-		`- 未覆盖 (需实机目视): ${report.unchecked.join("、")}`,
-		`- 图案资源: ${report.mascotCount} 个有效 .txt 图案`,
+		`🎨 Red Panda Theme Check (${report.ok ? "PASS" : "FAIL"})`,
+		`- Checked: ${report.checked.join(", ")}`,
+		`- Uncovered (visual check required): ${report.unchecked.join(", ")}`,
+		`- Mascot assets: ${report.mascotCount} valid .txt file(s)`,
 	];
 	if (report.findings.length > 0) {
-		lines.push(`- 颜色条目 (${report.findings.length}):`);
+		lines.push(`- Color entries (${report.findings.length}):`);
 		for (const f of report.findings.slice(0, 8)) {
 			const ratio = f.valid ? `dark=${f.contrastDark}:1, light=${f.contrastLight}:1` : "invalid";
 			lines.push(`  • ${f.path} = ${f.hex} (${ratio})${f.warning ? ` ⚠ ${f.warning}` : ""}`);
 		}
 	}
 	if (report.errors.length > 0) {
-		lines.push(`- 错误:\n  • ${report.errors.join("\n  • ")}`);
+		lines.push(`- Errors:\n  • ${report.errors.join("\n  • ")}`);
 	}
 	return lines.join("\n");
 }
 
 export function initThemeCheck(pi: ExtensionAPI) {
 	pi.registerCommand("theme-check", {
-		description: "校验当前 Red Panda 主题配置 HEX 对比度与图案资源",
+		description: "Validate Red Panda theme HEX contrast and mascot assets",
 		handler: async (_args, ctx) => {
 			const report = runThemeCheck();
 			ctx.ui?.notify?.(formatThemeCheckReport(report), report.ok ? "info" : "warning");

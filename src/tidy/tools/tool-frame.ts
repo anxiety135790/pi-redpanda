@@ -460,7 +460,7 @@ export function patchToolBoxFrames(options: ToolFrameOptions = {}): void {
     return boxMouse.call(this, event);
   };
 
-  // ctrl+o 与 pi 自己的展开都走 setExpanded:先改层级,再让 pi 记自己的状态
+  // Both ctrl+o and pi's own expand go through setExpanded: update the level first, then let pi record its state
   anyProto.setExpanded = function (this: ToolBoxInternals, expanded: boolean) {
     if (tidyEnabled.get() && pointerDepth === 0 && (this.__tidyTurnRendered || expanded)) {
       expandTurnForTool(this.toolCallId, expanded);

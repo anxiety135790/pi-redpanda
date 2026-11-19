@@ -282,7 +282,7 @@ function notify(
 }
 
 function formatFallbackNotice(ctxModel: ModelLike | undefined): string {
-	return ctxModel ? `${ctxModel.provider}/${ctxModel.id}` : "无可用模型";
+	return ctxModel ? `${ctxModel.provider}/${ctxModel.id}` : "no available model";
 }
 
 /**
@@ -300,7 +300,7 @@ export async function checkAndRepairDefaultModelOnStartup(
 	const settingsPath = options?.settingsPath ?? getDefaultSettingsPath();
 	const settingsState = readJsonRecord(settingsPath);
 	if (settingsState.error) {
-		notify(ctx, `⚠️ 无法读取 Pi 设置 (${settingsPath}): ${settingsState.error}`, "warning");
+		notify(ctx, `⚠️ Failed to read Pi settings (${settingsPath}): ${settingsState.error}`, "warning");
 		return undefined;
 	}
 
@@ -319,7 +319,7 @@ export async function checkAndRepairDefaultModelOnStartup(
 		} catch (error) {
 			notify(
 				ctx,
-				`⚠️ 检测到 defaultModel 包含重复前缀 (${diagnosis.rawDefaultModel})，但写回配置失败: ${errorMessage(error)}`,
+				`⚠️ Detected duplicate prefix in defaultModel (${diagnosis.rawDefaultModel}), but failed to write config: ${errorMessage(error)}`,
 				"warning",
 			);
 			return { diagnosis, repairedPrefix: false, switchedModel: false };
@@ -333,7 +333,7 @@ export async function checkAndRepairDefaultModelOnStartup(
 					const reason = diagnoseModelSwitchFailure(diagnosis.model, ctx.modelRegistry as ModelRegistryLike);
 					notify(
 						ctx,
-						`⚠️ 已自动修复 defaultModel 前缀 (${diagnosis.rawDefaultModel} → ${diagnosis.fixedDefaultModel})，但切换当前会话模型失败${reason ? `: ${reason}` : ""}`,
+						`⚠️ Auto-repaired defaultModel prefix (${diagnosis.rawDefaultModel} -> ${diagnosis.fixedDefaultModel}), but failed to switch current session model${reason ? `: ${reason}` : ""}`,
 						"warning",
 					);
 					return { diagnosis, repairedPrefix, switchedModel: false };
@@ -341,7 +341,7 @@ export async function checkAndRepairDefaultModelOnStartup(
 			} catch (error) {
 				notify(
 					ctx,
-					`⚠️ 已自动修复 defaultModel 前缀 (${diagnosis.rawDefaultModel} → ${diagnosis.fixedDefaultModel})，但切换当前会话模型失败: ${errorMessage(error)}`,
+					`⚠️ Auto-repaired defaultModel prefix (${diagnosis.rawDefaultModel} -> ${diagnosis.fixedDefaultModel}), but failed to switch current session model: ${errorMessage(error)}`,
 					"warning",
 				);
 				return { diagnosis, repairedPrefix, switchedModel: false };
@@ -350,8 +350,8 @@ export async function checkAndRepairDefaultModelOnStartup(
 
 		notify(
 			ctx,
-			`🔧 已自动修复 defaultModel 重复前缀 (${diagnosis.rawDefaultModel} → ${diagnosis.fixedDefaultModel})` +
-				(switchedModel ? `，并已切换至 ${diagnosis.provider}/${diagnosis.fixedDefaultModel}` : ""),
+			`🔧 Auto-repaired duplicate defaultModel prefix (${diagnosis.rawDefaultModel} -> ${diagnosis.fixedDefaultModel})` +
+				(switchedModel ? `, and switched to ${diagnosis.provider}/${diagnosis.fixedDefaultModel}` : ""),
 			"info",
 		);
 		return { diagnosis, repairedPrefix, switchedModel };
@@ -359,22 +359,22 @@ export async function checkAndRepairDefaultModelOnStartup(
 
 	if (diagnosis.status === "missing") {
 		const fallback = formatFallbackNotice(ctx.model as ModelLike | undefined);
-		const extra = diagnosis.registryError ? `\n- 注册表错误: ${diagnosis.registryError}` : "";
+		const extra = diagnosis.registryError ? `\n- Registry error: ${diagnosis.registryError}` : "";
 		notify(
 			ctx,
-			`⚠️ 默认模型不可用: ${diagnosis.provider}/${diagnosis.modelId} 未在当前可用模型列表中找到（可用 ${diagnosis.availableCount} 个）。${extra}\n` +
-				`- 当前已回退到: ${fallback}\n` +
-				`- 运行 /resilience fix-model 可将当前模型设为默认，或使用 /model-picker (Ctrl+D) 重新指定。`,
+			`⚠️ Default model unavailable: ${diagnosis.provider}/${diagnosis.modelId} was not found in available models (${diagnosis.availableCount} available).${extra}\n` +
+				`- Currently fallen back to: ${fallback}\n` +
+				`- Run /resilience fix-model to set the current model as default, or use /model-picker (Ctrl+D) to choose another.`,
 			"warning",
 		);
 	} else if (diagnosis.status === "no-auth") {
 		const fallback = formatFallbackNotice(ctx.model as ModelLike | undefined);
-		const extra = diagnosis.registryError ? `\n- 注册表错误: ${diagnosis.registryError}` : "";
+		const extra = diagnosis.registryError ? `\n- Registry error: ${diagnosis.registryError}` : "";
 		notify(
 			ctx,
-			`⚠️ 默认模型缺少鉴权: ${diagnosis.provider}/${diagnosis.modelId} 未配置可用 API Key。${extra}\n` +
-				`- 当前已回退到: ${fallback}\n` +
-				`- 运行 /resilience fix-model 可将当前模型设为默认，或检查凭据配置。`,
+			`⚠️ Default model missing auth: ${diagnosis.provider}/${diagnosis.modelId} has no configured API key.${extra}\n` +
+				`- Currently fallen back to: ${fallback}\n` +
+				`- Run /resilience fix-model to set the current model as default, or check credential configuration.`,
 			"warning",
 		);
 	}
@@ -399,7 +399,7 @@ export function fixDefaultModelSetting(
 	const settingsPath = options?.settingsPath ?? getDefaultSettingsPath();
 	const settingsState = readJsonRecord(settingsPath);
 	if (settingsState.error) {
-		return { ok: false, message: `无法读取 ${settingsPath}: ${settingsState.error}` };
+		return { ok: false, message: `Failed to read ${settingsPath}: ${settingsState.error}` };
 	}
 
 	const registry = ctx.modelRegistry as ModelRegistryLike | undefined;
@@ -412,26 +412,26 @@ export function fixDefaultModelSetting(
 	if (diagnosis.status === "prefixed") {
 		nextProvider = diagnosis.provider;
 		nextModelId = diagnosis.fixedDefaultModel;
-		actionSummary = `已修正重复前缀: ${diagnosis.rawDefaultModel} → ${nextProvider}/${nextModelId}`;
+		actionSummary = `Fixed duplicate prefix: ${diagnosis.rawDefaultModel} -> ${nextProvider}/${nextModelId}`;
 	} else if (diagnosis.status === "ok") {
-		actionSummary = `默认模型配置正常: ${diagnosis.provider}/${diagnosis.modelId}`;
+		actionSummary = `Default model configuration is healthy: ${diagnosis.provider}/${diagnosis.modelId}`;
 	} else {
 		const active = ctx.model as ModelLike | undefined;
 		if (!active) {
 			return {
 				ok: false,
-				message: "当前没有可用的活动模型，无法自动写入默认模型；请先用 /model 选择可用模型。",
+				message: "No active model is available to write as default; select a model with /model first.",
 			};
 		}
 		if (registry?.hasConfiguredAuth && !registry.hasConfiguredAuth(active)) {
 			return {
 				ok: false,
-				message: `当前模型 ${active.provider}/${active.id} 缺少鉴权，不能设为默认模型。`,
+				message: `Current model ${active.provider}/${active.id} lacks authentication and cannot be set as default.`,
 			};
 		}
 		nextProvider = active.provider;
 		nextModelId = active.id;
-		actionSummary = `已将默认模型更新为当前可用模型: ${nextProvider}/${nextModelId}`;
+		actionSummary = `Updated default model to current available model: ${nextProvider}/${nextModelId}`;
 	}
 
 	if (nextProvider && nextModelId) {
@@ -447,9 +447,9 @@ export function fixDefaultModelSetting(
 	const storeClean = cleanStaleStoreProviders(storePath, registry);
 	const storeNote =
 		storeClean.removed.length > 0
-			? `；并清理 models-store.json 失效缓存: ${storeClean.removed.join(", ")}`
+			? `; cleaned stale models-store.json cache: ${storeClean.removed.join(", ")}`
 			: storeClean.error
-				? `；清理 models-store.json 失败: ${storeClean.error}`
+				? `; failed to clean models-store.json: ${storeClean.error}`
 				: "";
 
 	return { ok: true, message: `${actionSummary}${storeNote}` };

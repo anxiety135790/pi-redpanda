@@ -37,20 +37,20 @@ export function suggestCommitMessage(stagedFiles: string[]): string {
 
 export function initGitWorkflow(pi: ExtensionAPI) {
 	pi.registerCommand("commit", {
-		description: "检查暂存区并辅助提交（/commit [commit message]）",
+		description: "Inspect staged changes and assist with commit (/commit [commit message])",
 		handler: async (args, ctx) => {
 			const cwd = ctx.cwd || process.cwd();
 			const customMsg = (typeof args === "string" ? args : "").trim();
 
 			const staged = await runGit(["diff", "--cached", "--name-only"], cwd);
 			if (!staged.ok) {
-				ctx.ui.notify(`❌ Git 检查失败: ${staged.stderr}`, "error");
+				ctx.ui.notify(`❌ Git check failed: ${staged.stderr}`, "error");
 				return;
 			}
 
 			const files = staged.stdout ? staged.stdout.split(/\r?\n/).filter(Boolean) : [];
 			if (files.length === 0) {
-				ctx.ui.notify("⚠️ 暂存区为空，请先 `git add` 要提交的文件。", "warning");
+				ctx.ui.notify("⚠️ Staging area is empty; run `git add` on files to commit first.", "warning");
 				return;
 			}
 
@@ -59,26 +59,26 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 
 			if (!customMsg && ctx.hasUI && typeof ctx.ui.confirm === "function") {
 				const ok = await ctx.ui.confirm(
-					"确认提交 (Git Commit)",
-					`暂存文件 (${files.length}):\n${stat.stdout}\n\n建议提交信息:\n${message}\n\n确认执行提交吗？`,
+					"Confirm Git Commit",
+					`Staged files (${files.length}):\n${stat.stdout}\n\nSuggested commit message:\n${message}\n\nProceed with commit?`,
 				);
 				if (!ok) {
-					ctx.ui.notify("已取消提交。", "info");
+					ctx.ui.notify("Commit cancelled.", "info");
 					return;
 				}
 			}
 
 			const committed = await runGit(["commit", "-m", message], cwd);
 			if (!committed.ok) {
-				ctx.ui.notify(`❌ 提交失败: ${committed.stderr || committed.stdout}`, "error");
+				ctx.ui.notify(`❌ Commit failed: ${committed.stderr || committed.stdout}`, "error");
 				return;
 			}
-			ctx.ui.notify(`✅ 提交成功: ${message}\n${committed.stdout}`, "info");
+			ctx.ui.notify(`✅ Committed: ${message}\n${committed.stdout}`, "info");
 		},
 	});
 
 	pi.registerCommand("worktree", {
-		description: "管理 Git Worktree（/worktree [list|add <branch> [path]|remove <path>]）",
+		description: "Manage Git Worktrees (/worktree [list|add <branch> [path]|remove <path>])",
 		handler: async (args, ctx) => {
 			const cwd = ctx.cwd || process.cwd();
 			const raw = (typeof args === "string" ? args : "").trim();
@@ -88,7 +88,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 			if (sub === "list") {
 				const res = await runGit(["worktree", "list"], cwd);
 				ctx.ui.notify(
-					res.ok ? `🌳 Git Worktrees:\n${res.stdout || "(空)"}` : `❌ 查询失败: ${res.stderr}`,
+					res.ok ? `🌳 Git Worktrees:\n${res.stdout || "(empty)"}` : `❌ Query failed: ${res.stderr}`,
 					res.ok ? "info" : "error",
 				);
 				return;
@@ -97,7 +97,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 			if (sub === "add") {
 				const branch = parts[1];
 				if (!branch) {
-					ctx.ui.notify("用法: /worktree add <branch> [path]", "warning");
+					ctx.ui.notify("Usage: /worktree add <branch> [path]", "warning");
 					return;
 				}
 				const targetPath = parts[2] || path.resolve(cwd, "..", `${path.basename(cwd)}-${branch.replace(/[\\/]/g, "-")}`);
@@ -106,31 +106,31 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 					const fallback = await runGit(["worktree", "add", targetPath, branch], cwd);
 					ctx.ui.notify(
 						fallback.ok
-							? `🌳 已创建 Worktree: ${targetPath} (${branch})`
-							: `❌ 创建失败: ${fallback.stderr}`,
+							? `🌳 Created Worktree: ${targetPath} (${branch})`
+							: `❌ Failed to create worktree: ${fallback.stderr}`,
 						fallback.ok ? "info" : "error",
 					);
 					return;
 				}
-				ctx.ui.notify(`🌳 已创建 Worktree: ${targetPath} (新分支 ${branch})`, "info");
+				ctx.ui.notify(`🌳 Created Worktree: ${targetPath} (new branch ${branch})`, "info");
 				return;
 			}
 
 			if (sub === "remove" || sub === "rm") {
 				const targetPath = parts[1];
 				if (!targetPath) {
-					ctx.ui.notify("用法: /worktree remove <path>", "warning");
+					ctx.ui.notify("Usage: /worktree remove <path>", "warning");
 					return;
 				}
 				const res = await runGit(["worktree", "remove", targetPath], cwd);
 				ctx.ui.notify(
-					res.ok ? `🧹 已移除 Worktree: ${targetPath}` : `❌ 移除失败: ${res.stderr}`,
+					res.ok ? `🧹 Removed Worktree: ${targetPath}` : `❌ Failed to remove worktree: ${res.stderr}`,
 					res.ok ? "info" : "error",
 				);
 				return;
 			}
 
-			ctx.ui.notify("用法: /worktree [list|add <branch> [path]|remove <path>]", "warning");
+			ctx.ui.notify("Usage: /worktree [list|add <branch> [path]|remove <path>]", "warning");
 		},
 	});
 }

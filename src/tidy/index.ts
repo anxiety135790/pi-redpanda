@@ -68,8 +68,8 @@ function registerBashRenderers(pi: ExtensionAPI, resultLines: number, highlight:
       }
       const text = state.tidyCallText ?? new Text("", 0, 0);
       state.tidyCallText = text;
-      // 折叠态(默认)只留命令首行 + `+N more lines`,和 pi 其它工具的折叠行为一致;
-      // ctrl+o 展开后恢复整条命令(heredoc 之类)。
+      // Collapsed (default) keeps only the first command line + `+N more lines`,
+      // matching other pi tools; ctrl+o expands to the full command (e.g. heredocs).
       text.setText(
         formatBashCallHighlighted(args, theme, {
           expanded: context.expanded,
@@ -94,8 +94,8 @@ function registerBashRenderers(pi: ExtensionAPI, resultLines: number, highlight:
         // Whatever the execution extension draws stays: we only lower the
         // preview budget inside it.
         const component = downstream(result, options, theme, context);
-        // 内置 bash 结果预览固定 5 行(BASH_PREVIEW_LINES),pi 没给配置项。
-        // 折叠态下把它的行数预算改小;展开态和报错时保持原样(一行 traceback 没用)。
+        // Built-in bash result preview is fixed at 5 lines (BASH_PREVIEW_LINES) with no pi config.
+        // Lower its line budget when collapsed; keep it unchanged when expanded or on error (a 1-line traceback is useless).
         const budget = collapsedResultBudget(resultLines, context.isError);
         if (!options.expanded && budget !== undefined) shrinkResultPreview(component, budget);
         return component;

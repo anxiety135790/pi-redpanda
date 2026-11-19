@@ -73,12 +73,12 @@ export function initGuardrails(pi: ExtensionAPI): GuardrailsController {
 	const checkLimitViolation = (): string | undefined => {
 		const limits = getLimits();
 		if (limits.maxCostUsd !== undefined && sessionCostUsd >= limits.maxCostUsd) {
-			return `已达到会话花费上限 ($${sessionCostUsd.toFixed(4)} / $${limits.maxCostUsd.toFixed(2)})`;
+			return `Session cost limit reached ($${sessionCostUsd.toFixed(4)} / $${limits.maxCostUsd.toFixed(2)})`;
 		}
 		if (limits.maxTimeSeconds !== undefined) {
 			const elapsedSec = Math.floor((Date.now() - sessionStartMs) / 1000);
 			if (elapsedSec >= limits.maxTimeSeconds) {
-				return `已达到会话时长上限 (${elapsedSec}s / ${limits.maxTimeSeconds}s)`;
+				return `Session duration limit reached (${elapsedSec}s / ${limits.maxTimeSeconds}s)`;
 			}
 		}
 		return undefined;
@@ -109,7 +109,7 @@ export function initGuardrails(pi: ExtensionAPI): GuardrailsController {
 		if (!warnedCost && limits.warnCostUsd !== undefined && sessionCostUsd >= limits.warnCostUsd) {
 			warnedCost = true;
 			ctx.ui?.notify?.(
-				`💸 预算告警: 当前会话花费已达 $${sessionCostUsd.toFixed(4)}（告警阈值 $${limits.warnCostUsd.toFixed(2)}）`,
+				`💸 Budget alert: Current session spend reached $${sessionCostUsd.toFixed(4)} (warn threshold $${limits.warnCostUsd.toFixed(2)})`,
 				"warning",
 			);
 		}
@@ -119,12 +119,12 @@ export function initGuardrails(pi: ExtensionAPI): GuardrailsController {
 	pi.on("tool_call", (_event, ctx) => {
 		const violation = checkLimitViolation();
 		if (!violation) return;
-		ctx.ui?.notify?.(`🛑 护栏拦截: ${violation}`, "error");
+		ctx.ui?.notify?.(`🛑 Guardrail blocked: ${violation}`, "error");
 		return { block: true, terminate: true, reason: violation };
 	});
 
 	pi.registerCommand("budget", {
-		description: "查看或配置会话成本与时长护栏（/budget [warn <usd>|max <usd>|time <10m>|clear|reset]）",
+		description: "View or configure session cost & duration guardrails (/budget [warn <usd>|max <usd>|time <10m>|clear|reset])",
 		handler: async (args, ctx) => {
 			const raw = (typeof args === "string" ? args : "").trim();
 			const parts = raw ? raw.split(/\s+/) : [];
@@ -134,14 +134,14 @@ export function initGuardrails(pi: ExtensionAPI): GuardrailsController {
 				const limits = getLimits();
 				const elapsedSec = Math.floor((Date.now() - sessionStartMs) / 1000);
 				const lines = [
-					`💰 会话预算与时长护栏 (Guardrails):`,
-					`- 当前累计花费: $${sessionCostUsd.toFixed(4)}`,
-					`- 当前已运行: ${elapsedSec}s`,
-					`- 告警阈值 (warn-cost): ${limits.warnCostUsd !== undefined ? `$${limits.warnCostUsd}` : "未设置"}`,
-					`- 花费上限 (max-cost): ${limits.maxCostUsd !== undefined ? `$${limits.maxCostUsd}` : "未设置"}`,
-					`- 时长上限 (max-time): ${limits.maxTimeSeconds !== undefined ? `${limits.maxTimeSeconds}s` : "未设置"}`,
+					`💰 Session Budget & Duration Guardrails:`,
+					`- Cumulative spend: $${sessionCostUsd.toFixed(4)}`,
+					`- Elapsed time: ${elapsedSec}s`,
+					`- Warn threshold (warn-cost): ${limits.warnCostUsd !== undefined ? `$${limits.warnCostUsd}` : "unset"}`,
+					`- Cost limit (max-cost): ${limits.maxCostUsd !== undefined ? `$${limits.maxCostUsd}` : "unset"}`,
+					`- Time limit (max-time): ${limits.maxTimeSeconds !== undefined ? `${limits.maxTimeSeconds}s` : "unset"}`,
 					"",
-					"用法: /budget warn <usd> | /budget max <usd> | /budget time <600|10m|1h> | /budget clear | /budget reset",
+					"Usage: /budget warn <usd> | /budget max <usd> | /budget time <600|10m|1h> | /budget clear | /budget reset",
 				];
 				ctx.ui.notify(lines.join("\n"), "info");
 				return;
@@ -152,21 +152,21 @@ export function initGuardrails(pi: ExtensionAPI): GuardrailsController {
 				sessionCostUsd = 0;
 				warnedCost = false;
 				updateBudgetStatus(ctx);
-				ctx.ui.notify("🔄 已重置当前会话累计花费与计时器", "info");
+				ctx.ui.notify("🔄 Reset cumulative spend and timer for current session", "info");
 				return;
 			}
 
 			if (sub === "clear") {
 				updateOmpConfig((cur) => ({ ...cur, guardrails: {} }));
 				updateBudgetStatus(ctx);
-				ctx.ui.notify("🧹 已清除所有持久化预算与时长限制", "info");
+				ctx.ui.notify("🧹 Cleared all persisted budget and duration limits", "info");
 				return;
 			}
 
 			if (sub === "warn" || sub === "max") {
 				const value = Number(parts[1]);
 				if (!Number.isFinite(value) || value <= 0) {
-					ctx.ui.notify(`用法: /budget ${sub} <正数金额(USD)>`, "warning");
+					ctx.ui.notify(`Usage: /budget ${sub} <positive USD amount>`, "warning");
 					return;
 				}
 				updateOmpConfig((cur) => ({
@@ -177,25 +177,25 @@ export function initGuardrails(pi: ExtensionAPI): GuardrailsController {
 					},
 				}));
 				updateBudgetStatus(ctx);
-				ctx.ui.notify(`✅ 已设置 ${sub}-cost 为 $${value}`, "info");
+				ctx.ui.notify(`✅ Set ${sub}-cost to $${value}`, "info");
 				return;
 			}
 
 			if (sub === "time") {
 				const seconds = parts[1] ? parseDurationSeconds(parts[1]) : undefined;
 				if (!seconds) {
-					ctx.ui.notify("用法: /budget time <秒数|10m|1h>", "warning");
+					ctx.ui.notify("Usage: /budget time <seconds|10m|1h>", "warning");
 					return;
 				}
 				updateOmpConfig((cur) => ({
 					...cur,
 					guardrails: { ...cur.guardrails, maxTimeSeconds: seconds },
 				}));
-				ctx.ui.notify(`✅ 已设置 max-time 为 ${seconds}s`, "info");
+				ctx.ui.notify(`✅ Set max-time to ${seconds}s`, "info");
 				return;
 			}
 
-			ctx.ui.notify("未知子命令，使用 /budget 查看用法", "warning");
+			ctx.ui.notify("Unknown subcommand; run /budget for usage", "warning");
 		},
 	});
 

@@ -1,7 +1,7 @@
 /**
  * Three-level collapsing for the tool calls of one assistant segment:
  *
- *   0  ▸ 4 calls ·  bash×3  read×1 · 1.2s      (常态;整段工具只剩一行)
+ *   0  ▸ 4 calls ·  bash×3  read×1 · 1.2s      (default; the whole tool segment collapses to one line)
  *   1  ▾ 4 calls ·  bash×3  read×1 · 1.2s      (click: back to 0)
  *      │ ✓ bash  cd ~ && python3 - <<'PY' (+26 lines)  0.1s
  *      │ ✓ read  src/app.ts  0.1s
@@ -568,10 +568,11 @@ export function planFor(tool: ToolLike, pinned = false, job?: JobTiming, now = D
         : "open"
       : null;
   if (group.level === 0) {
-    // 运行中的那个露一行 B,否则长命令跑三十秒时 C 行一动不动(跑满一秒才露,
-    // 免得几十毫秒的调用闪一下)。失败的不再挂行:一个五十来个调用的折叠组,
-    // 每条失败都在下面吊一行红色,折叠就白折了——摘要行带着 `✗ N failed`,
-    // 要看是哪一条就点开。后台任务同理,只有还在跑的才露。
+    // Expose one row B while running so a 30s command doesn't leave row C frozen
+    // (only after 1s so millisecond calls don't flicker). Failed calls no longer hang
+    // a row underneath: in a folded group of ~50 calls, hanging a red line per failure
+    // would defeat folding — the summary line carries `✗ N failed`; click to see which.
+    // Same for background jobs: only those still running are shown.
     const age = runningFor(tool, job, now);
     if (age === undefined) return { header, line: false, full: false, gutter: true };
     if (age >= RUNNING_ROW_DELAY_MS) return { header, line: true, full: false, gutter: true };

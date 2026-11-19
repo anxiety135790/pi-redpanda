@@ -62,8 +62,8 @@ export class EvidenceLedger {
 					...rec,
 					status: "STALE",
 					staleReason: targetPath
-						? `工作区在验证后修改了 ${targetPath}`
-						: "工作区在验证后发生新改动",
+						? `Workspace modified ${targetPath} after verification`
+						: "Workspace modified after verification",
 				});
 			}
 		}
@@ -93,22 +93,22 @@ export class EvidenceLedger {
 		const all = this.getRecords();
 		if (all.length === 0) {
 			return [
-				"📋 交付证据台账 (Delivery Evidence)",
-				"- 当前状态: NOT_RUN（本会话尚未记录任何验证命令）",
+				"📋 Delivery Evidence Ledger",
+				"- Status: NOT_RUN (no verification commands recorded in this session)",
 				this.editedFiles.size > 0
-					? `- 已改动文件数: ${this.editedFiles.size}（尚未运行对应检查）`
-					: "- 提示: 运行测试/类型检查后可用 /evidence 查看当前版本绑定状态。",
+					? `- Edited files: ${this.editedFiles.size} (corresponding checks not yet run)`
+					: "- Tip: Run tests/typechecks and use /evidence to view commit-bound status.",
 			].join("\n");
 		}
 
-		const lines = ["📋 交付证据台账 (Delivery Evidence)"];
+		const lines = ["📋 Delivery Evidence Ledger"];
 		for (const rec of all) {
 			const headTag = rec.gitHead ? ` @${rec.gitHead}${rec.dirty ? "+dirty" : ""}` : "";
 			const reason = rec.staleReason ? ` — ${rec.staleReason}` : "";
 			lines.push(`- [${rec.status}] ${rec.command}${headTag}${reason}`);
 		}
 		if (this.editedFiles.size > 0) {
-			lines.push(`- 本会话已编辑文件: ${Array.from(this.editedFiles).slice(0, 6).join(", ")}${this.editedFiles.size > 6 ? " ..." : ""}`);
+			lines.push(`- Files edited in this session: ${Array.from(this.editedFiles).slice(0, 6).join(", ")}${this.editedFiles.size > 6 ? " ..." : ""}`);
 		}
 		return lines.join("\n");
 	}
@@ -205,14 +205,14 @@ export function initEvidenceTracker(pi: ExtensionAPI): EvidenceLedger {
 	});
 
 	pi.registerCommand("evidence", {
-		description: "查看当前会话的交付验证台账 (PASS / FAIL / STALE / NOT_RUN / UNKNOWN)",
+		description: "View delivery verification ledger for the current session (PASS / FAIL / STALE / NOT_RUN / UNKNOWN)",
 		handler: async (args, ctx) => {
 			const arg = typeof args === "string" ? args.trim().toLowerCase() : "";
 			if (arg === "reset") {
 				ledger.reset();
 				pendingById.clear();
 				pendingEditsById.clear();
-				ctx.ui?.notify?.("📋 已重置本会话交付证据台账 (NOT_RUN)", "info");
+				ctx.ui?.notify?.("📋 Reset delivery evidence ledger for this session (NOT_RUN)", "info");
 				return;
 			}
 			ctx.ui?.notify?.(ledger.formatReport(), "info");

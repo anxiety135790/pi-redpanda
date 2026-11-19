@@ -80,7 +80,7 @@ async function main() {
     for (const fn of handlers.get('turn_end') || []) {
       await fn({ message: { usage: { cost: { total: 0.06 } } } }, ctx);
     }
-    assert.ok(notifications.some(n => n.msg.includes('预算告警')));
+    assert.ok(notifications.some(n => n.msg.includes('Budget alert')));
 
     for (const fn of handlers.get('turn_end') || []) {
       await fn({ message: { usage: { cost: { total: 0.05 } } } }, ctx);

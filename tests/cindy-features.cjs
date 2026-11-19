@@ -148,7 +148,7 @@ async function main() {
 
     const missingMascotReport = runThemeCheck({ agentDir: tmpDir, mascotDir: path.join(tmpDir, 'missing-mascots') });
     assert.equal(missingMascotReport.ok, false);
-    assert.ok(missingMascotReport.errors.some(e => e.includes('图案目录不存在')));
+    assert.ok(missingMascotReport.errors.some(e => e.includes('Mascot directory does not exist')));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

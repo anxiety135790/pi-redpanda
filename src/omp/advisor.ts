@@ -64,7 +64,7 @@ export function initAdvisor(pi: ExtensionAPI) {
 			pi.sendMessage(
 				{
 					customType: "redpanda-advisor",
-					content: `[Advisor] 连续 ${toolErrorStreak} 轮出现工具执行错误，建议先暂停重试，重新核对前置条件或读取完整报错上下文。`,
+					content: `[Advisor] Tool execution errors occurred for ${toolErrorStreak} consecutive turns. Consider pausing retries to re-check preconditions or inspect the full error context.`,
 					display: true,
 				},
 				{ deliverAs: "followUp" },
@@ -79,26 +79,26 @@ export function initAdvisor(pi: ExtensionAPI) {
 			typeof ctx.ui?.notify === "function"
 		) {
 			editedSinceLastTest = false;
-			ctx.ui.notify("💡 Advisor 提示: 本轮修改了文件但尚未运行测试/类型检查，建议收尾前验证。", "info");
+			ctx.ui.notify("💡 Advisor tip: Files were modified in this turn without running tests/typechecks; consider verifying before wrapping up.", "info");
 		}
 	});
 
 	pi.registerCommand("advisor", {
-		description: "旁路轻量审查开关（/advisor [on|off|toggle|status]）",
+		description: "Toggle passive side-channel advisor (/advisor [on|off|toggle|status])",
 		handler: async (args, ctx) => {
 			const arg = (typeof args === "string" ? args : "").trim().toLowerCase();
 			if (!arg || arg === "status") {
 				const cfg = readOmpConfig().advisor;
 				ctx.ui.notify(
-					`🧐 Advisor 旁路审查: ${isAdvisorEnabled() ? "开启" : "关闭"}\n` +
-						`- 连续错误告警阈值: ${cfg.minErrorStreak}\n` +
-						`- 修改未测提醒: ${cfg.remindVerifyOnEdit ? "开启" : "关闭"}`,
+					`🧐 Advisor passive review: ${isAdvisorEnabled() ? "enabled" : "disabled"}\n` +
+						`- Consecutive error alert threshold: ${cfg.minErrorStreak}\n` +
+						`- Unverified edit reminder: ${cfg.remindVerifyOnEdit ? "enabled" : "disabled"}`,
 					"info",
 				);
 				return;
 			}
 			if (arg !== "on" && arg !== "off" && arg !== "toggle") {
-				ctx.ui.notify("用法: /advisor [on|off|toggle|status]", "warning");
+				ctx.ui.notify("Usage: /advisor [on|off|toggle|status]", "warning");
 				return;
 			}
 			const next = updateOmpConfig((cur) => ({
@@ -108,7 +108,7 @@ export function initAdvisor(pi: ExtensionAPI) {
 					enabled: arg === "on" ? true : arg === "off" ? false : !cur.advisor.enabled,
 				},
 			}));
-			ctx.ui.notify(`🧐 Advisor 旁路审查已${next.advisor.enabled ? "开启" : "关闭"}`, "info");
+			ctx.ui.notify(`🧐 Advisor passive review ${next.advisor.enabled ? "enabled" : "disabled"}`, "info");
 		},
 	});
 }

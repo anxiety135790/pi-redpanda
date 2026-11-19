@@ -75,7 +75,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", (event, ctx) => {
     const violation = ompControllers.guardrails?.checkLimitViolation();
     if (violation) {
-      ctx?.ui?.notify?.(`🛑 预算/时长护栏已触发: ${violation}`, "error");
+      ctx?.ui?.notify?.(`🛑 Budget/duration guardrail triggered: ${violation}`, "error");
     }
     const guidelines = event?.systemPromptOptions?.promptGuidelines;
     if (Array.isArray(guidelines)) {
@@ -87,11 +87,11 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("session_start", async (_event, ctx) => {
-    ctx.ui.notify("🔴 Red Panda 整合主题已加载 [Starline + Tidy 森林版]", "info");
+    ctx.ui.notify("🔴 Red Panda Theme Pack loaded [Starline + Tidy Forest Edition]", "info");
     installHeader(ctx);
     if (ctx.hasUI && getBorderEditorConflictState() === "active") {
       ctx.ui.notify(
-        "⚠️ 检测到冲突扩展 border-status-editor.ts（会隐藏工作指示器并覆盖底部栏），可运行 /redpanda disable-border-editor 一键禁用。",
+        "⚠️ Conflicting extension border-status-editor.ts detected (hides working indicator and overrides footer). Run /redpanda disable-border-editor to disable it.",
         "warning",
       );
     }
@@ -103,7 +103,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("rainbow", {
-    description: "打开 Starline 设置菜单；用 on/off/toggle 幂等切换彩虹装饰",
+    description: "Open Starline settings menu; pass on/off/toggle to idempotently toggle rainbow decoration",
     handler: async (_args, ctx) => {
       const arg = (typeof _args === "string" ? _args : "").trim().toLowerCase();
 
@@ -138,17 +138,17 @@ export default function (pi: ExtensionAPI) {
       }
 
       setRainbowMode(active);
-      const state = active ? "已开启 (Enabled)" : "已关闭 (Disabled)";
+      const state = active ? "Enabled" : "Disabled";
       ctx.ui.notify(
         `${paintRainbow(ctx.ui.theme, `🌈 ─── Red Panda Rainbow: ${state} ─── 🌈`)}\n\n` +
-          "已保存到 starline.json 的 features.rainbow；输入框与启动标题会在下次重绘时更新。",
+          "Saved to features.rainbow in starline.json; the editor border and startup header will update on next render.",
         "info",
       );
     },
   });
 
   pi.registerCommand("redpanda", {
-    description: "显示小熊猫主题状态，或管理冲突扩展 (/redpanda disable-border-editor | enable-border-editor)",
+    description: "Show Red Panda theme status, or manage conflicting extensions (/redpanda disable-border-editor | enable-border-editor)",
     handler: async (args, ctx) => {
       const sub = (typeof args === "string" ? args : "").trim().toLowerCase();
       if (sub === "disable-border-editor" || sub === "disable-conflict" || sub === "fix-conflicts") {
@@ -166,7 +166,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("status", {
-    description: "显示小熊猫整合插件运行状态",
+    description: "Show Red Panda integrated extension status",
     handler: async (_args, ctx) => {
       await showBrandingStatus(ctx, status);
     },

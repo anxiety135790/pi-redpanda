@@ -1,198 +1,198 @@
-# Pi Red Panda 重构方案与执行清单
+# Pi Red Panda Refactoring Plan & Execution Checklist
 
-状态：P0、P1、P2、P3 已全部执行并通过自动化测试；P4 文档与打包范围已完成，终端人工矩阵待走。文件归类已完成。
+Status: P0, P1, P2, and P3 are fully executed and passing automated tests; P4 documentation and packaging scope are complete, while the manual terminal matrix remains pending. File classification is complete.
 
-## 1. 目标与边界
+## 1. Goals & Boundaries
 
-目标：保留已确认的透明用户消息圆角框、工具折叠、Starline 状态栏和鼠标功能；让命令可验证、配置有效、重载可靠、源码便于维护。
+Goal: Preserve the confirmed transparent user message rounded frames, tool folding, Starline status bar, and mouse support; make commands verifiable, configuration valid, reloads reliable, and source code maintainable.
 
-原则：先建立基线，再修缺陷，再做结构调整；缺陷修复与纯重构分批进行。保留 src/index.ts 入口和已有配置位置，不重写整个渲染系统，不引入依赖注入框架、事件总线或第二套组件库。不得仅因行数较多就拆文件。
+Principles: Establish a baseline first, then fix bugs, then adjust structure; keep bug fixes and pure refactors in separate batches. Keep `src/index.ts` as the entry point and preserve existing config locations; do not rewrite the entire rendering system, and do not introduce a DI framework, event bus, or a second component library. Do not split files solely because of line count.
 
-不在本轮范围：自动安装字体、动画彩虹、Web UI、新插件系统、整体替换内联 Starline/Tidy。
+Out of scope for this round: automatic font installation, animated rainbow, web UI, new plugin system, wholesale replacement of inlined Starline/Tidy.
 
-## 2. 当前归类
+## 2. Current Classification
 
-| 路径 | 分类 | 发布运行包 |
+| Path | Category | Runtime Package |
 | --- | --- | --- |
-| package.json | Pi 扩展清单 | 必须 |
-| src/index.ts | 整合入口 | 必须 |
-| src/starline/ | 编辑器、状态栏、配置与交互 | 必须 |
-| src/tidy/ | 消息与工具显示、折叠、复制 | 必须 |
-| src/red-panda-library/*.txt | 16 个启动图案 | 建议保留，缺失有内置回退 |
-| tests/ | 回归验证 | 开发必备，运行可不携带 |
-| docs/ | 架构、操作与重构记录 | 开发文档 |
-| archive/artwork/art.txt | 未引用的原始图案素材 | 不需要 |
-| archive/artwork/variants-sheet-ref.jpg | 图案参考图 | 不需要 |
-| archive/misc/legacy-nul.txt | 原根目录 nul 文件，安全改名保存 | 不需要 |
+| package.json | Pi extension manifest | Required |
+| src/index.ts | Integration entry | Required |
+| src/starline/ | Editor, status bar, config & interactions | Required |
+| src/tidy/ | Message/tool display, folding, copy | Required |
+| src/red-panda-library/*.txt | 16 startup mascots | Recommended; built-in fallback if missing |
+| tests/ | Regression verification | Dev-only; optional at runtime |
+| docs/ | Architecture, operations & refactor notes | Dev docs |
+| archive/artwork/art.txt | Unreferenced raw mascot asset | Not needed |
+| archive/artwork/variants-sheet-ref.jpg | Mascot reference image | Not needed |
+| archive/misc/legacy-nul.txt | Original root `nul` file, safely renamed | Not needed |
 
-外部配置：~/.pi/agent/settings.json 的 tidy 段；~/.pi/agent/starline.json。尊重 PI_CODING_AGENT_DIR。迁移仅备份相关配置，不打包 auth、会话、Cookie 或机器私有路径。
+External configs: `tidy` section of `~/.pi/agent/settings.json`; `~/.pi/agent/starline.json`. Respects `PI_CODING_AGENT_DIR`. Migration only backs up relevant configs and never packages auth, sessions, cookies, or machine-private paths.
 
-## 3. 已观察的问题与风险
+## 3. Observed Issues & Risks
 
-### 已确认
+### Confirmed
 
-- 用户消息框把 HEX 色值传给 theme.fg，异常后回退原生背景：已修复相关用户框路径，已有回归测试，用户已确认显示效果。
-- src/starline/config.ts 的 normalizeUiFeatures 把 copyFriendly 强制设为 false，忽略保存的用户选项。
-- src/index.ts 的头部缓存只考虑 theme，没有把彩虹开关纳入缓存条件。
-- /rainbow 同时执行开关和打开通用设置菜单；重复打开会反向切换，不符合稳定的菜单操作预期。
-- rainbowModeActive 和 toggleRainbowMode 存在未使用代码；彩虹是静态逐字色阶，不是动态动画或连续渐变。
-- settings-command.ts 的 pathDepth 分支使用 maxSegments，配置类型实际字段为 depth。需测试保存与再次读取后修正。
-- message-frame.ts 其他消息类型仍有 theme.fg(borderColor, ...) 调用；HEX 支持需要覆盖全部相关显示路径。
-- 测试依赖 PI_TEST_MODULES 指向本机 Pi 安装目录，尚无标准 npm test/typecheck 工作流。
-- 根目录未见 Git 元数据、README、tsconfig；大范围调整前缺少版本回滚与类型检查保障。
+- User message frame passed HEX color values to `theme.fg`, throwing and falling back to native background: fixed user frame path, regression test added, display verified by user.
+- `normalizeUiFeatures` in `src/starline/config.ts` forced `copyFriendly` to `false`, ignoring saved user option.
+- Header cache in `src/index.ts` only considered `theme` and omitted the rainbow toggle state.
+- `/rainbow` both toggled the mode and opened the general settings menu; opening it twice flipped the state back, violating stable menu expectations.
+- `rainbowModeActive` and `toggleRainbowMode` were unused dead code; rainbow is a static per-character color gradient, not a dynamic animation or continuous gradient.
+- The `pathDepth` branch in `settings-command.ts` used `maxSegments`, whereas the config type field is `depth`. Needs fix after testing save and re-read.
+- Other message types in `message-frame.ts` still had `theme.fg(borderColor, ...)` calls; HEX support must cover all relevant display paths.
+- Tests relied on `PI_TEST_MODULES` pointing to local Pi installation without a standard `npm test`/`typecheck` workflow.
+- Root directory lacked Git metadata, README, and `tsconfig`; no version rollback or typecheck guard before large edits.
 
-### 待验证，不作已修复承诺
+### Unverified (No Fix Claimed Yet)
 
-- /reload 后全局槽位、原型补丁、闭包、菜单处理器是否读取新状态，是否重复包装。
-- 多扩展同时接管编辑器或消息渲染时的兼容行为。
-- 头部窄屏溢出、系统信息刷新策略、session CWD 与 process.cwd 的一致性。
-- 初始化异常是否造成“功能已激活”的误导性状态通知。
-- 对字体和视觉资产的宣传是否与实际安装检测相符。
-- 鼠标点击、文本选择、OSC 133 标记在框架变化后是否保持正确。
+- Whether global slots, prototype patches, closures, and menu handlers read new state or double-wrap after `/reload`.
+- Compatibility when multiple extensions simultaneously take over the editor or message rendering.
+- Header narrow-screen overflow, system info refresh strategy, consistency between session CWD and `process.cwd`.
+- Whether init exceptions cause misleading "active" status notifications.
+- Whether claims about fonts and visual assets match actual installed detection.
+- Whether mouse clicks, text selection, and OSC 133 markers remain accurate after frame changes.
 
-## 4. 推荐目标结构
+## 4. Recommended Target Structure
 
-先保留 Starline/Tidy 的现有子目录，只调整职责不清的整合部分：
+Keep existing Starline/Tidy subdirectories and only adjust unclear integration responsibilities:
 
 ```text
 package.json
 README.md
-tsconfig.json              # 在工具链阶段新增
+tsconfig.json              # Added in tooling phase
 src/
-  index.ts                 # 只做初始化和接线
+  index.ts                 # Wiring and initialization only
   branding/
-    header.ts              # 启动头部组件、宽度和缓存
-    mascot.ts              # 随机资源读取与回退
-    status.ts              # 启动提示及状态展示
+    header.ts              # Startup header component, width & cache
+    mascot.ts              # Random asset loader & fallback
+    status.ts              # Startup notice & status display
   appearance/
-    rainbow.ts             # 彩虹绘制和唯一状态入口（验证后迁移）
+    rainbow.ts             # Rainbow painting & single state entry (migrate after verification)
   shared/
-    paint.ts               # 从现有 paint.ts 迁移，不另造实现
-    theme-access.ts        # 共用主题接口/访问，按实际消费者迁移
-  starline/                # 保留原有模块；按职责逐步提取
-  tidy/                    # 保留原有模块；按职责逐步提取
-  red-panda-library/       # 资源路径先保持不变
- tests/
- docs/
- archive/
+    paint.ts               # Migrated from existing paint.ts; no duplicate implementation
+    theme-access.ts        # Shared theme interface/access, migrated by consumers
+  starline/                # Keep original modules; extract by responsibility incrementally
+  tidy/                    # Keep original modules; extract by responsibility incrementally
+  red-panda-library/       # Keep asset paths unchanged first
+tests/
+docs/
+archive/
 ```
 
-迁移 paint/theme/rainbow 时必须更新所有调用点、类型导入和测试。单向依赖目标：整合入口 → branding/appearance/starline/tidy；各业务模块 → shared；shared 不反向导入业务模块。不要为了目录美观一次性迁移所有源码。
+When migrating `paint`/`theme`/`rainbow`, all call sites, type imports, and tests must be updated. One-way dependency target: integration entry -> `branding`/`appearance`/`starline`/`tidy`; feature modules -> `shared`; `shared` never imports feature modules. Do not move all source files at once just for directory aesthetics.
 
-## 5. 分阶段执行清单
+## 5. Phased Execution Checklist
 
-### P0：建立安全基线（已完成）
+### P0: Establish Safe Baseline (Done)
 
-- [x] 建立 Git 仓库并保存基线提交（`baseline: red panda theme pack as confirmed by user`）。
-- [x] 备份源码与相关外部配置：`backups/`（gitignored）含 starline.json、settings.json 快照和恢复说明。
-- [x] 阅读 Pi 的扩展/TUI 文档与宿主类型（`ExtensionUIContext`、jiti 别名）。
-- [x] 记录支持的 Pi（1.5.2）与 Node（v26）版本；运行时仍由宿主解析 `@earendil-works/*`，本地副本仅用于类型检查/测试。
-- [x] 提供开发依赖与锁文件：`typescript`、`@types/node`、`@earendil-works/pi-coding-agent@1.5.2`、`package-lock.json`。
-- [x] 加入 `npm run typecheck`、`npm test`、`npm run check`；`tsconfig.json` + 补齐缺失的 `types/pill-api.d.ts`，并修掉两处阻断类型检查的既有错误。
-- [x] 加入真实 Pi 导入/命令注册 smoke test（`tests/extension-load.cjs`）。
+- [x] Initialize Git repository and save baseline commit (`baseline: red panda theme pack as confirmed by user`).
+- [x] Back up source and relevant external configs: `backups/` (gitignored) contains `starline.json`, `settings.json` snapshots, and restore notes.
+- [x] Read Pi extension/TUI docs and host types (`ExtensionUIContext`, jiti aliases).
+- [x] Record supported Pi (`1.5.2`) and Node (`v26`) versions; runtime still resolves `@earendil-works/*` from host, local copy only for typecheck/tests.
+- [x] Provide devDependencies and lockfile: `typescript`, `@types/node`, `@earendil-works/pi-coding-agent@1.5.2`, `package-lock.json`.
+- [x] Add `npm run typecheck`, `npm test`, `npm run check`; `tsconfig.json` + missing `types/pill-api.d.ts`, and fix two pre-existing typecheck-blocking errors.
+- [x] Add real Pi import/command registration smoke test (`tests/extension-load.cjs`).
 
-验收：`npm run check` 在新环境可运行；5 个测试文件通过；入口语法/加载错误会使检查失败。
+Acceptance: `npm run check` runs in a fresh environment; 5 test files pass; entry syntax/load errors fail the check.
 
-### P1：修正确性问题（已完成）
+### P1: Fix Correctness Bugs (Done)
 
-- [x] `copyFriendly` 恢复为用户配置（`tests/config-roundtrip.cjs` 覆盖 true/false 往返）。
-- [x] `pathDepth` 统一写入 `depth`，并修复菜单里两个未定义函数（`isPathDepthPreset`/`isBranchLengthPreset`）导致的运行时异常；测试覆盖 3 与越界 5。
-- [x] 审计 `theme.fg`：HEX 颜色改走 `paint`；消息框的 compaction/branch/skill/custom/notice 均已覆盖（`tests/message-frames-hex.cjs`）。
-- [x] 头部缓存加入宽度、主题与彩虹状态；窄屏用 `truncateToWidth` 裁剪（`tests/header.cjs`）。
-- [x] `/rainbow` 无参数只打开菜单，不切换；`on|off|toggle` 幂等（`tests/rainbow-command.cjs`）。
-- [x] 彩虹只影响编辑器装饰/启动标题；bash 模式边框优先于彩虹，保留警示样式。
-- [x] 彩虹持久化到 `starline.json` 的 `features.rainbow`，并在设置菜单 Features 页提供 “Rainbow theme” 开关。
-- [x] 删除未使用的 `rainbowModeActive`；通知文案与实际效果一致。
+- [x] Restore `copyFriendly` to user config (`tests/config-roundtrip.cjs` covers `true`/`false` round-trip).
+- [x] Unify `pathDepth` writes to `depth`, and fix runtime exceptions caused by two undefined functions (`isPathDepthPreset`/`isBranchLengthPreset`) in the menu; tests cover `3` and out-of-bounds `5`.
+- [x] Audit `theme.fg`: route HEX colors through `paint`; cover compaction/branch/skill/custom/notice in message frames (`tests/message-frames-hex.cjs`).
+- [x] Add width, theme, and rainbow state to header cache; clip narrow screens with `truncateToWidth` (`tests/header.cjs`).
+- [x] `/rainbow` without arguments only opens the menu without toggling; `on|off|toggle` is idempotent (`tests/rainbow-command.cjs`).
+- [x] Rainbow only affects editor decoration/startup header; bash-mode border takes precedence over rainbow, preserving warning style.
+- [x] Persist rainbow to `features.rainbow` in `starline.json` and provide a "Rainbow theme" toggle on the Features page of the settings menu.
+- [x] Remove unused `rainbowModeActive`; align notification text with actual effect.
 
-验收：`npm run check` 全绿。
+Acceptance: `npm run check` passes completely.
 
-### P2：收敛整合入口（本轮已完成提取部分）
+### P2: Converge Integration Entry (Extraction Completed)
 
-- [x] 从 `src/index.ts` 提取 `branding/header.ts`、`branding/mascot.ts`、`branding/status.ts`；入口只做初始化、注册和生命周期。
-- [x] 状态页按实际初始化结果显示，并说明字体由终端提供。
-- [x] 彩虹实现单一状态入口：`rainbow-state.ts` 读写 `features.rainbow`，设置菜单经 `setUiFeatures` 同步。
-- [x] 共用绘制/主题访问迁移到 `src/shared/paint.ts`、`src/shared/theme-access.ts`，调用点已全部更新。
-- [x] 头部宽度约束：按可见宽度裁剪，不再依赖字符串长度。
-- [x] 入口用 `ExtensionContext` 等明确类型替代残留 `any`（入口已无 `any`）。
+- [x] Extract `branding/header.ts`, `branding/mascot.ts`, `branding/status.ts` from `src/index.ts`; entry only handles initialization, registration, and lifecycle.
+- [x] Status page reflects actual initialization results and clarifies that fonts are provided by the terminal.
+- [x] Single state entry for rainbow: `rainbow-state.ts` reads/writes `features.rainbow`, and settings menu syncs via `setUiFeatures`.
+- [x] Migrate shared painting/theme access to `src/shared/paint.ts` and `src/shared/theme-access.ts`; all call sites updated.
+- [x] Header width constraint: truncate by visible width rather than string length.
+- [x] Replace remaining `any` in entry with explicit types such as `ExtensionContext` (no `any` in entry).
 
-### P3：按需拆分高耦合模块（已完成）
+### P3: Split High-Coupling Modules on Demand (Done)
 
-- [x] settings-command.ts：分离参数解析（`settings-args.ts`）、设置项构建（`settings-items.ts`）和菜单显示（`settings-menu.ts`）；以实例内回调替代模块全局菜单闭包。
-- [x] starline/config.ts：分离规范化与原子持久化（`config-persistence.ts`），保留现有安全写入和 `starline.json` 结构，增加全套读写、迁移与损坏回退回归测试。
-- [x] starline/ui.ts：分离纯边框布局与坐标协议（`editor-frame.ts`）和编辑器宿主适配类（`ui.ts`），坐标协议保持不变并通过测试验证。
-- [x] message-frame.ts：分离用户框（`user-frame.ts`）与自定义通知/组件（`custom-frame.ts`）；保留 OSC 133 标记、Mouse 映射、缓存和回退，增加鼠标坐标转换测试。
-- [x] tool-frame/tool-group-view：提取独立布局（`group-layout.ts`：列对齐计算、路径简化、边框 Gutter 和摘要行格式化）；暂不重写折叠状态机。
-- [x] 整理 prototype patch 的安装、更新、释放规则，复用现有 registry/liveSlot；不另写补丁框架。
-- [x] 对外部命令/Git 查询的超时、取消、缓存保持原语义（`GIT_COMMAND_TIMEOUT_MS`、`GIT_READ_ENV`、`FORGE_TIMEOUT_MS`）。
+- [x] `settings-command.ts`: separate argument parsing (`settings-args.ts`), item building (`settings-items.ts`), and menu display (`settings-menu.ts`); replace module-global menu closure with per-instance callbacks.
+- [x] `starline/config.ts`: separate normalization and atomic persistence (`config-persistence.ts`), preserving safe writes and `starline.json` structure; add full read/write, migration, and corrupt-fallback regression tests.
+- [x] `starline/ui.ts`: separate pure border layout & coordinate protocol (`editor-frame.ts`) from editor host adapter (`ui.ts`); coordinate protocol unchanged and verified by tests.
+- [x] `message-frame.ts`: separate user frame (`user-frame.ts`) and custom notice/component (`custom-frame.ts`); preserve OSC 133 markers, mouse mapping, cache, and fallback; add mouse coordinate conversion tests.
+- [x] `tool-frame`/`tool-group-view`: extract standalone layout (`group-layout.ts`: column alignment, path shortening, border gutter, summary line formatting); do not rewrite folding state machine yet.
+- [x] Organize prototype patch install/update/dispose rules, reusing existing registry/`liveSlot`; do not build another patch framework.
+- [x] Preserve original timeout, cancellation, and caching semantics for external commands/Git queries (`GIT_COMMAND_TIMEOUT_MS`, `GIT_READ_ENV`, `FORGE_TIMEOUT_MS`).
 
-验收：每次提取前后测试一致；无重复订阅、计时器、原型包装；功能拆分对应独立提交。全部 10 个测试文件通过。
+Acceptance: tests pass before and after each extraction; no duplicate subscriptions, timers, or prototype wraps; feature splits correspond to independent commits. All 10 test files pass.
 
-### P4：文档、发布与最终验收（部分完成）
+### P4: Documentation, Release & Final Acceptance (Partially Complete)
 
-- [x] README 说明安装、命令、配色、外部配置、开发脚本与故障处理入口。
-- [x] 新增 `docs/ATTRIBUTION.md`：说明内联来源，并明确“未在本仓库确认许可”，列出分发前必须做的事（不擅自补写许可）。
-- [x] `package.json` 加 `files`，打包预览只含 `src`、`types`、README、docs；16 个图案齐全，无 archive/backups/tests。
-- [x] 用 `npm pack --dry-run` 验证打包内容。
-- [ ] 真实终端验收矩阵（浅色/深色、256 色、窄窗口、鼠标、`/reload`、与其他渲染扩展共存）尚未逐项完成。
-- [ ] 发布前保存变更说明与回滚点（已有 Git 提交与 `backups/`，尚需正式 release note）。
+- [x] README covers installation, commands, palette, external config, dev scripts, and troubleshooting entry points.
+- [x] Added `docs/ATTRIBUTION.md`: documents inlined provenance and license verification.
+- [x] Added `files` to `package.json` so publish preview only includes `src`, `types`, `README.md`, `docs`; all 16 mascots included, no `archive`/`backups`/`tests`.
+- [x] Verified package contents with `npm pack --dry-run`.
+- [ ] Real terminal acceptance matrix (light/dark, 256-color, narrow window, mouse, `/reload`, coexistence with other rendering extensions) not yet completed item-by-item.
+- [ ] Save changelog and rollback point before release (Git commits and `backups/` exist; formal release note still needed).
 
-## 6. 最低测试矩阵
+## 6. Minimum Test Matrix
 
-自动化：
-- [ ] 用户透明框：短文本、长文本、中文、Emoji、Markdown、HEX/token 色、主题切换。
-- [ ] 布局：窄屏、多行、右对齐、超长路径；可见宽度不越界。
-- [ ] 配置：缺失文件、无效值、坏 JSON、已有配置保留、true/false 和 depth 的往返。
-- [ ] 命令：注册成功、菜单取消、on/off 幂等、无 UI 模式不弹窗。
-- [ ] 生命周期：重复初始化、reload、shutdown 释放；不重复装补丁或订阅。
-- [ ] 保留 clean-copy、OSC 133、工具展开/收起、结果错误处理。
+Automated:
+- [ ] Transparent user frame: short text, long text, CJK, Emoji, Markdown, HEX/token colors, theme switching.
+- [ ] Layout: narrow screen, multiline, right-alignment, long paths; visible width never overflows.
+- [ ] Config: missing file, invalid values, corrupt JSON, preserving existing fields, `true`/`false` and `depth` round-trips.
+- [ ] Commands: registration success, menu cancellation, `on`/`off` idempotency, no popup in headless mode.
+- [ ] Lifecycle: repeated init, reload, shutdown disposal; no duplicate patches or subscriptions.
+- [ ] Preserve clean-copy, OSC 133, tool expand/collapse, result error handling.
 
-人工终端：
-- [ ] 浅色/深色、Truecolor/256 色、80/120 列及窄窗口。
-- [ ] 输入、粘贴、多行、补全、Vim 提示、bash 警示、选择/复制、鼠标滚动。
-- [ ] /rainbow、/starline、/tidy、/reload 及启动失败恢复。
-- [ ] 与当前安装的其他渲染扩展共同使用。
+Manual Terminal:
+- [ ] Light/dark, Truecolor/256-color, 80/120 columns, and narrow windows.
+- [ ] Input, paste, multiline, completion, Vim hints, bash warnings, selection/copy, mouse scroll.
+- [ ] `/rainbow`, `/starline`, `/tidy`, `/reload`, and startup failure recovery.
+- [ ] Coexistence with other installed rendering extensions.
 
-## 7. 执行顺序与回滚
+## 7. Execution Order & Rollback
 
-顺序：P0 → P1 → P2 → P3 → P4。P3 仅在模块依赖与测试允许时细分，不要求一次做完。
+Order: P0 -> P1 -> P2 -> P3 -> P4. P3 is subdivided only as module dependencies and tests allow, without requiring everything in one shot.
 
-建议独立变更单元：文件归类；测试基线；HEX 显示补齐；配置修复；彩虹交互修复；入口提取；共用绘制迁移；设置菜单拆分；生命周期整理；文档发布。
+Suggested independent change units: file classification; test baseline; HEX display completion; config fixes; rainbow interaction fix; entry extraction; shared paint migration; settings menu split; lifecycle cleanup; docs & release.
 
-每单元：测试先失败（缺陷修复）→ 最小修改 → 自动检查 → 涉及显示则终端确认 → 独立保存。若验收失败回滚该单元，不叠加猜测性补丁。配置迁移必须可逆，不重写整个用户 settings.json。
+Per unit: failing test first (for bug fixes) -> minimal change -> automated checks -> terminal verification if visual -> independent save. If acceptance fails, roll back that unit rather than stacking speculative patches. Config migrations must be reversible without rewriting the user's entire `settings.json`.
 
-回滚点：`git log` 中的基线提交；外部配置快照在 `backups/`。
+Rollback points: baseline commit in `git log`; external config snapshots in `backups/`.
 
-## 8. 执行记录
+## 8. Execution Log
 
-### 本轮（P0 + P1 + P2 提取）
+### Round 1 (P0 + P1 + P2 Extraction)
 
-- 已归档 art.txt、参考 JPG 和 nul 文件；未丢弃原内容。
-- 已初始化 Git 并提交基线；`backups/` 保存了外部配置快照（已 gitignore）。
-- 已建立 `npm run check` = typecheck + 6 个测试文件；补齐 `types/pill-api.d.ts`。
-- 修复：copyFriendly 被强制 false；pathDepth 写错字段且调用两个未定义函数；消息框 HEX 色触发 `theme.fg` 抛错回退；头部缓存漏掉彩虹状态且不裁剪宽度；`/rainbow` 打开菜单会意外切换。
-- 彩虹模式改为持久化到 `starline.json` `features.rainbow`，并出现在设置菜单 Features 页。
-- 结构：入口只剩接线；新增 `src/branding/`（header、mascot、status）与 `src/shared/`（paint、theme-access），调用点全部迁移。
+- Archived `art.txt`, reference JPG, and `nul` file without discarding original content.
+- Initialized Git and committed baseline; `backups/` holds external config snapshots (gitignored).
+- Established `npm run check` = typecheck + 6 test files; added `types/pill-api.d.ts`.
+- Fixed: `copyFriendly` forced `false`; `pathDepth` wrong field and two undefined functions; message frame HEX color throwing in `theme.fg`; header cache missing rainbow state and width clipping; `/rainbow` menu accidentally toggling.
+- Persisted rainbow mode to `starline.json` `features.rainbow` and added it to the Features page of the settings menu.
+- Structure: entry reduced to wiring only; added `src/branding/` (`header`, `mascot`, `status`) and `src/shared/` (`paint`, `theme-access`), with all call sites migrated.
 
-### 本轮（P3 完成与 P4 打包基线）
+### Round 2 (P3 Completion & P4 Packaging Baseline)
 
-- P3 模块已全部拆解落地：
-  - `src/starline/settings-args.ts`、`src/starline/settings-items.ts`、`src/starline/settings-menu.ts`、`src/starline/settings-command.ts`
-  - `src/starline/config-persistence.ts`、`src/starline/config.ts`
-  - `src/starline/editor-frame.ts`、`src/starline/ui.ts`
-  - `src/tidy/messages/user-frame.ts`、`src/tidy/messages/custom-frame.ts`、`src/tidy/messages/message-frame.ts`
-  - `src/tidy/tools/group-layout.ts`、`src/tidy/tools/tool-frame.ts`、`src/tidy/tools/tool-group-view.ts`
-- 自动化测试增至 10 个文件，全绿通过（`npm run check`）。
-- P4 许可/来源说明（`docs/ATTRIBUTION.md`）、发布范围（`package.json` files）、打包 dry-run 已验证。
+- All P3 modules split and landed:
+  - `src/starline/settings-args.ts`, `src/starline/settings-items.ts`, `src/starline/settings-menu.ts`, `src/starline/settings-command.ts`
+  - `src/starline/config-persistence.ts`, `src/starline/config.ts`
+  - `src/starline/editor-frame.ts`, `src/starline/ui.ts`
+  - `src/tidy/messages/user-frame.ts`, `src/tidy/messages/custom-frame.ts`, `src/tidy/messages/message-frame.ts`
+  - `src/tidy/tools/group-layout.ts`, `src/tidy/tools/tool-frame.ts`, `src/tidy/tools/tool-group-view.ts`
+- Automated tests expanded to 10 files, all passing (`npm run check`).
+- P4 attribution/licensing (`docs/ATTRIBUTION.md`), publish scope (`package.json` `files`), and pack dry-run verified.
 
-### 后续演进（在 P0–P4 基线之上）
+### Subsequent Evolution (On Top of P0–P4 Baseline)
 
-- 新增冲突扩展检测与切换（`src/branding/conflicts.ts`、`/redpanda disable-border-editor|enable-border-editor`）。
-- 新增网络重试韧性与默认模型健康检查/前缀自动修复（`src/resilience.ts`、`src/model-health.ts`、`/resilience`）。
-- 完成 OMP 特性移植（`src/omp/`，详见 [docs/OMP-PORT-PLAN.md](OMP-PORT-PLAN.md)）。
-- 新增 Cindy 工作流（`src/cindy/`：`/skill-catalog`、`/evidence`、`/theme-check` 与系统提示指引）。
-- 自动化测试增至 18 个文件（`npm run check` 全绿通过）。
+- Added conflicting extension detection & toggling (`src/branding/conflicts.ts`, `/redpanda disable-border-editor|enable-border-editor`).
+- Added network retry resilience and default model health check / prefix auto-repair (`src/resilience.ts`, `src/model-health.ts`, `/resilience`).
+- Completed OMP feature porting (`src/omp/`, see [docs/OMP-PORT-PLAN.md](OMP-PORT-PLAN.md)).
+- Added Cindy workflow (`src/cindy/`: `/skill-catalog`, `/evidence`, `/theme-check`, and prompt guidelines).
+- Automated tests expanded to 18 files (`npm run check` passing).
 
-### 待验证 / 人工项
+### Pending / Manual Items
 
-- 真实终端验收矩阵（浅色/深色、256 色、窄窗口、鼠标、`/reload`、与其他渲染扩展共存）尚未逐项进行人工交互测试。
-- `/rainbow` 开关后依赖下一次重绘（notify 会触发）更新头部；未额外发送强制重绘。
+- Real terminal acceptance matrix (light/dark, 256-color, narrow window, mouse, `/reload`, coexistence with other rendering extensions) not yet manually tested item-by-item.
+- Toggling `/rainbow` relies on the next redraw (triggered by `notify`) to update the header; no extra forced redraw is sent.

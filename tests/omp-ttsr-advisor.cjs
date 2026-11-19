@@ -43,7 +43,7 @@ async function main() {
     const ui = { notify: (text, level) => notifications.push({ text, level }) };
 
     // Add an assistant steer rule and enable TTSR
-    await ttsrCmd.handler('add no-sorry sorry 请直接给结论不要道歉', { ui });
+    await ttsrCmd.handler('add no-sorry sorry Give the conclusion directly without apologizing', { ui });
     await ttsrCmd.handler('on', { ui });
     assert.equal(readOmpConfig().ttsr.enabled, true);
     assert.equal(readOmpConfig().ttsr.rules.length, 1);
@@ -55,7 +55,7 @@ async function main() {
         ...cur.ttsr,
         rules: [
           ...cur.ttsr.rules,
-          { id: 'no-rm-rf', pattern: 'rm\\s+-rf', target: 'tool_call', action: 'block', message: '禁止 rm -rf', enabled: true },
+          { id: 'no-rm-rf', pattern: 'rm\\s+-rf', target: 'tool_call', action: 'block', message: 'rm -rf is forbidden', enabled: true },
         ],
       },
     }));
@@ -64,7 +64,7 @@ async function main() {
       { toolName: 'bash', input: { command: 'rm -rf /tmp/x' } },
       { ui },
     );
-    assert.deepEqual(blocked, { block: true, reason: 'TTSR [no-rm-rf]: 禁止 rm -rf' });
+    assert.deepEqual(blocked, { block: true, reason: 'TTSR [no-rm-rf]: rm -rf is forbidden' });
 
     const allowed = ttsrEvents.get('tool_call')(
       { toolName: 'bash', input: { command: 'ls -la' } },
@@ -128,7 +128,7 @@ async function main() {
     advEvents.get('tool_call')({ toolName: 'edit', input: { path: 'a.ts' } });
     advNotes.length = 0;
     advEvents.get('turn_end')({ toolResults: [] }, { ui: advUi });
-    assert.ok(advNotes.some((n) => n.text.includes('Advisor 提示')));
+    assert.ok(advNotes.some((n) => n.text.includes('Advisor tip')));
 
     // Running test command clears unverified-edit flag
     advEvents.get('tool_call')({ toolName: 'edit', input: { path: 'a.ts' } });

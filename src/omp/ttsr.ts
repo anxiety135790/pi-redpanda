@@ -47,7 +47,7 @@ export function initTtsr(pi: ExtensionAPI) {
 			if (!matchTtsrRule(rule, payload)) continue;
 
 			if (rule.action === "block") {
-				ctx.ui?.notify?.(`🚫 TTSR [${rule.id}] 拦截工具调用: ${rule.message}`, "warning");
+				ctx.ui?.notify?.(`🚫 TTSR [${rule.id}] blocked tool call: ${rule.message}`, "warning");
 				return { block: true, reason: `TTSR [${rule.id}]: ${rule.message}` };
 			}
 			ctx.ui?.notify?.(`⚠️ TTSR [${rule.id}]: ${rule.message}`, "warning");
@@ -83,7 +83,7 @@ export function initTtsr(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("ttsr", {
-		description: "管理流式规则纠偏（/ttsr [status|on|off|toggle|add <id> <pattern> <message>|remove <id>]）",
+		description: "Manage Time-Traveling Stream Rules (/ttsr [status|on|off|toggle|add <id> <pattern> <message>|remove <id>])",
 		handler: async (args, ctx) => {
 			const raw = (typeof args === "string" ? args : "").trim();
 			const parts = raw ? raw.split(/\s+/) : [];
@@ -92,12 +92,12 @@ export function initTtsr(pi: ExtensionAPI) {
 			if (sub === "status") {
 				const cfg = readOmpConfig().ttsr;
 				const lines = [
-					`🧭 TTSR 规则状态: ${cfg.enabled ? "开启" : "关闭"} (${cfg.rules.length} 条规则)`,
+					`🧭 TTSR Status: ${cfg.enabled ? "enabled" : "disabled"} (${cfg.rules.length} rule(s))`,
 					...cfg.rules.map(
-						(r) => `  - [${r.id}] (${r.target}/${r.action}) /${r.pattern}/ → ${r.message}`,
+						(r) => `  - [${r.id}] (${r.target}/${r.action}) /${r.pattern}/ -> ${r.message}`,
 					),
 					"",
-					"用法: /ttsr on|off|toggle | /ttsr add <id> <regex> <message> | /ttsr remove <id>",
+					"Usage: /ttsr on|off|toggle | /ttsr add <id> <regex> <message> | /ttsr remove <id>",
 				];
 				ctx.ui.notify(lines.join("\n"), "info");
 				return;
@@ -111,7 +111,7 @@ export function initTtsr(pi: ExtensionAPI) {
 						enabled: sub === "on" ? true : sub === "off" ? false : !cur.ttsr.enabled,
 					},
 				}));
-				ctx.ui.notify(`🧭 TTSR 已${next.ttsr.enabled ? "开启" : "关闭"}`, "info");
+				ctx.ui.notify(`🧭 TTSR ${next.ttsr.enabled ? "enabled" : "disabled"}`, "info");
 				return;
 			}
 
@@ -120,7 +120,7 @@ export function initTtsr(pi: ExtensionAPI) {
 				const pattern = parts[2];
 				const message = parts.slice(3).join(" ");
 				if (!id || !pattern || !message) {
-					ctx.ui.notify("用法: /ttsr add <id> <regex> <message>", "warning");
+					ctx.ui.notify("Usage: /ttsr add <id> <regex> <message>", "warning");
 					return;
 				}
 				updateOmpConfig((cur) => ({
@@ -133,25 +133,25 @@ export function initTtsr(pi: ExtensionAPI) {
 						],
 					},
 				}));
-				ctx.ui.notify(`✅ 已添加 TTSR 规则 [${id}]`, "info");
+				ctx.ui.notify(`✅ Added TTSR rule [${id}]`, "info");
 				return;
 			}
 
 			if (sub === "remove" || sub === "rm") {
 				const id = parts[1];
 				if (!id) {
-					ctx.ui.notify("用法: /ttsr remove <id>", "warning");
+					ctx.ui.notify("Usage: /ttsr remove <id>", "warning");
 					return;
 				}
 				updateOmpConfig((cur) => ({
 					...cur,
 					ttsr: { ...cur.ttsr, rules: cur.ttsr.rules.filter((r) => r.id !== id) },
 				}));
-				ctx.ui.notify(`🧹 已移除 TTSR 规则 [${id}]`, "info");
+				ctx.ui.notify(`🧹 Removed TTSR rule [${id}]`, "info");
 				return;
 			}
 
-			ctx.ui.notify("用法: /ttsr [status|on|off|toggle|add <id> <regex> <message>|remove <id>]", "warning");
+			ctx.ui.notify("Usage: /ttsr [status|on|off|toggle|add <id> <regex> <message>|remove <id>]", "warning");
 		},
 	});
 }

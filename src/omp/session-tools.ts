@@ -115,25 +115,25 @@ export function initSessionTools(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("stats", {
-		description: "查看当前会话的 Token、缓存命中与费用统计",
+		description: "View token usage, cache hits, and cost stats for the current session",
 		handler: async (_args, ctx) => {
 			const modelLines = Object.entries(stats.byModel).map(
-				([name, m]) => `  - ${name}: ${m.turns} 轮 | 输出 ${m.outputTokens} tok | $${m.costUsd.toFixed(4)}`,
+				([name, m]) => `  - ${name}: ${m.turns} turn(s) | output ${m.outputTokens} tok | $${m.costUsd.toFixed(4)}`,
 			);
 			const lines = [
-				`📊 当前会话用量统计 (Session Stats):`,
-				`- 总轮次: ${stats.turns}`,
-				`- 输入 Token: ${stats.inputTokens} (Cache Read: ${stats.cacheReadTokens})`,
-				`- 输出 Token: ${stats.outputTokens}`,
-				`- 累计费用: $${stats.totalCostUsd.toFixed(4)}`,
-				...(modelLines.length > 0 ? ["", "按模型分布:", ...modelLines] : []),
+				`📊 Session Usage Stats:`,
+				`- Total turns: ${stats.turns}`,
+				`- Input tokens: ${stats.inputTokens} (Cache Read: ${stats.cacheReadTokens})`,
+				`- Output tokens: ${stats.outputTokens}`,
+				`- Total cost: $${stats.totalCostUsd.toFixed(4)}`,
+				...(modelLines.length > 0 ? ["", "By model:", ...modelLines] : []),
 			];
 			ctx.ui.notify(lines.join("\n"), "info");
 		},
 	});
 
 	pi.registerCommand("anonymize", {
-		description: "将当前会话脱敏导出为可分享的 JSON 文件（/anonymize [输出路径]）",
+		description: "Export the current session as a sanitized shareable JSON file (/anonymize [output path])",
 		handler: async (args, ctx: ExtensionContext) => {
 			const outArg = (typeof args === "string" ? args : "").trim();
 			const cwd = ctx.cwd || process.cwd();
@@ -152,14 +152,14 @@ export function initSessionTools(pi: ExtensionAPI) {
 			} else if (typeof sm?.getEntries === "function") {
 				rawPayload = JSON.stringify(sm.getEntries(), null, 2);
 			} else {
-				ctx.ui.notify("❌ 当前会话没有可导出的记录。", "error");
+				ctx.ui.notify("❌ No exportable records found in current session.", "error");
 				return;
 			}
 
 			const anonymized = anonymizeText(rawPayload, { homeDir: os.homedir(), cwd });
 			fs.mkdirSync(path.dirname(outPath), { recursive: true });
 			fs.writeFileSync(outPath, anonymized, "utf8");
-			ctx.ui.notify(`🕶️ 已导出脱敏会话至: ${outPath}`, "info");
+			ctx.ui.notify(`🕶️ Exported anonymized session to: ${outPath}`, "info");
 		},
 	});
 }
