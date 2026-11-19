@@ -2,6 +2,7 @@
   "name": "pi-redpanda",
   "version": "1.0.0",
   "description": "Unified Red Panda theme pack: inline pi-starline statusline and pi-tidy tool folding with startup branding.",
+  "license": "MIT",
   "type": "module",
   "pi": {
     "extensions": [
@@ -22,6 +23,8 @@
     "src",
     "types",
     "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
     "docs",
     "package.json"
   ]

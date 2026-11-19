@@ -8,16 +8,13 @@
 - `src/cindy/` 提炼自 **Cindy** 工作流规范（两段式 Skill 索引、交付证据台账、静态主题对比度校验与 Prompt 指引）。
 - `src/branding/`、`src/shared/`、`src/resilience.ts`、`src/model-health.ts`、`src/index.ts`：本整合包自己的接线、主题、冲突检测、重试韧性与模型健康检查代码。
 
-## 许可状态：未在本仓库确认
+## 许可状态：已核实（MIT）
 
-- 仓库内没有 `LICENSE` 文件，也没有从上游复制许可声明。
-- 已安装扩展清单里记录过 `npm:pi-tidy@0.9.5`；Starline 的具体版本未在本仓库标注。
-- **在对外分发（发布到 npm、公开仓库、打包给他人）之前，必须**：
-  1. 找到上游 pi-starline / pi-tidy 的仓库与许可条款；
-  2. 确认当前内联副本的版本，并把许可与版权声明随包附上；
-  3. 如上游许可不允许再分发或要求特定署名，按其要求调整。
-
-在完成上述确认前，本项目只应作为本机自用的扩展使用。
+- 仓库根目录已提供 [LICENSE](../LICENSE)（MIT License），`package.json` 已声明 `"license": "MIT"`。
+- 已核实所有上游项目均为 **MIT License**，彼此之间不存在再分发冲突，并在 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) 中附上完整版权声明与许可原文：
+  - **pi-starline**（`0.12.0`）：MIT License（`Copyright (c) 2025-2026 Luka`、`Copyright (c) 2026 Andy`），仓库 `https://github.com/Andy8647/pi-starline`。
+  - **pi-tidy**（`0.9.5`）：MIT License（`Copyright (c) 2026 Andy8647`），仓库 `https://github.com/Andy8647/pi-tidy`。
+  - **oh-my-pi**（`@oh-my-pi/pi-coding-agent`，参考 `v18.22.0`）：MIT License（Author: Stencil Labs, Inc.），仓库 `https://github.com/can1357/oh-my-pi`。
 
 ## 字体
 
