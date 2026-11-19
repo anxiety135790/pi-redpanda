@@ -89,7 +89,7 @@ export class PolishedEditor extends CustomEditor {
 			autocompleteSource: this as unknown as AutocompleteEditorInternals,
 			uiTheme: this.uiTheme,
 			config,
-			borderStatus: workingStatusForBorder(config, Math.max(1, width - 5)),
+			borderStatus: workingStatusForBorder(config, Math.max(1, width - 5), { uiTheme: this.uiTheme }),
 			modeBorder: this.borderColor?.bind(this),
 			// Pi paints the draft's scroll position into the borders it draws, and both
 			// of those lines are dropped when Starline redraws the frame, so the counts
@@ -241,7 +241,7 @@ export class WrappedPolishedEditor implements EditorComponent {
 			uiTheme: this.uiTheme,
 			config,
 			vimStatus: readVimStatus(this.base, this.uiTheme),
-			borderStatus: workingStatusForBorder(config, Math.max(1, width - 5)),
+			borderStatus: workingStatusForBorder(config, Math.max(1, width - 5), { uiTheme: this.uiTheme }),
 			modeBorder: this.base.borderColor?.bind(this.base),
 			// The base's frame lines are dropped, so its scroll cues are read back
 			// from them and redrawn by Starline's own borders.
