@@ -5,7 +5,7 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 ## Features
 
 - **Unified Visuals & Editor Enhancements**: Random Red Panda startup mascots, optional `/rainbow` decoration, rounded message frames, tool folding, clean copy mode, and conflicting extension detection (`border-status-editor.ts`).
-- **Staged Running Status Indicator**: Displays the current phase on the top editor border in real time (waiting for model response, 30s congestion warning, thinking/streaming, tool execution, and elapsed time).
+- **Staged Running Status Indicator**: Displays the current phase on the top editor border in real time (Hermes-style kaomoji faces and thinking verbs, waiting for model response, 30s congestion warning, thinking/streaming, tool execution, and elapsed time).
 - **Network Resilience & Model Health**: Validates default model configuration on startup and auto-repairs redundant `provider/` prefixes; provides `/resilience` for one-step retry policy injection and stale cache cleanup.
 - **Model Roles, Guardrails & Safety**: Supports `modelRoles` switching and `fallbackChains` failover, session cost/duration budget guardrails, tool approval guards, motion presets, Git workflow helpers, TTSR stream rule steering, and Advisor passive review.
 - **Workflow & Delivery Verification**: Supports two-stage skill catalog search, a delivery evidence ledger (`PASS` / `FAIL` / `STALE` / `NOT_RUN` / `UNKNOWN`), and static theme HEX contrast validation.
@@ -102,6 +102,7 @@ This project inlines, ports, or adapts source code and specifications from the f
 - **pi-starline** (`src/starline/`): Starship-style status bar, pill interactions, and mouse support.
 - **pi-tidy** (`src/tidy/`): Tool output folding, rounded message frames, and clean copy.
 - **omp** (`src/omp/`, referencing `v18.22.0`): Model roles & fallback chains, budget/duration guardrails, approval guards, motion presets, Git workflows, session utilities, TTSR, and Advisor features.
+- **hermes-agent** (`src/starline/working-indicator.ts`): Kawaii spinner faces and thinking verbs for the top-border running status indicator.
 - **Pi (`@earendil-works/pi-coding-agent` / `@earendil-works/pi-tui`)**: Extension runtime host and core TUI components.
 
 See [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) for detailed module provenance and upstream license verification.

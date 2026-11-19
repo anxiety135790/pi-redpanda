@@ -26,11 +26,18 @@ const jiti = createJiti(__filename, {
   const frameModule = await jiti.import('../src/starline/editor-frame.ts');
   const config = configModule.mergeConfig({});
 
+  // Deterministic RNG picking index 2 of 15 ('(¬‿¬)' / 'musing') for thinking
+  // and index 0 ('(｡◕‿◕｡)') for waiting when needed, or verify membership in Hermes lists.
   const tracker = new wi.RunPhaseTracker();
   assert.equal(tracker.current().kind, 'idle');
 
-  // 1. Waiting for model response (< 30s)
+  // 1. Waiting for model response (< 30s) uses Hermes thinking face + verb
   tracker.beginRun(1000);
+  const runPhase = tracker.current();
+  assert.equal(runPhase.kind, 'waiting_model');
+  assert.ok(wi.HERMES_THINKING_FACES.includes(runPhase.face), `Unexpected face: ${runPhase.face}`);
+  assert.ok(wi.HERMES_THINKING_VERBS.includes(runPhase.verb), `Unexpected verb: ${runPhase.verb}`);
+
   wi.setWorkingIndicator({
     kind: 'working',
     renderSpinnerInBorder: () => '⠋',
@@ -41,7 +48,10 @@ const jiti = createJiti(__filename, {
     now: 6000,
     tracker,
   });
-  assert.ok(waitingEarly.includes('Waiting for model 5s'), `Expected early wait label, got: ${waitingEarly}`);
+  assert.ok(
+    waitingEarly.includes(`${runPhase.face} ${runPhase.verb}... · 5s`),
+    `Expected Hermes wait label, got: ${waitingEarly}`,
+  );
   assert.ok(waitingEarly.includes('<accent>⣾</accent>'), `Expected mapped spinner, got: ${waitingEarly}`);
 
   // 2. Waiting for model response (>= 30s) triggers warning tone
@@ -50,44 +60,58 @@ const jiti = createJiti(__filename, {
     now: 1000 + wi.SLOW_MODEL_WAIT_MS + 5000,
     tracker,
   });
-  assert.ok(waitingSlow.includes('⚠ Waiting for model 35s'), `Expected slow warning, got: ${waitingSlow}`);
+  assert.ok(
+    waitingSlow.includes(`⚠ ${runPhase.face} ${runPhase.verb}... · 35s`),
+    `Expected slow warning, got: ${waitingSlow}`,
+  );
   assert.ok(waitingSlow.includes('<warning>'), `Expected warning color, got: ${waitingSlow}`);
 
-  // 3. Streaming thinking vs text (phase-local timer, preserved across deltas)
+  // 3. Streaming thinking vs text (phase-local timer and face preserved across deltas)
   tracker.onStreaming('thinking', 40000);
+  const thinkingFace = tracker.current().face;
+  assert.ok(wi.HERMES_THINKING_FACES.includes(thinkingFace), `Unexpected thinking face: ${thinkingFace}`);
   tracker.onStreaming('thinking', 41000);
+  assert.equal(tracker.current().face, thinkingFace, 'Face should stay stable across thinking deltas');
   const thinking = wi.workingStatusForBorder(config, 80, {
     uiTheme: theme,
     now: 42000,
     tracker,
   });
-  assert.ok(thinking.includes('Thinking 2s'), `Expected thinking label, got: ${thinking}`);
+  assert.ok(thinking.includes(`${thinkingFace} thinking... · 2s`), `Expected thinking label, got: ${thinking}`);
 
   tracker.onStreaming('text', 43000);
+  const textFace = tracker.current().face;
   tracker.onStreaming('text', 44500);
+  assert.equal(tracker.current().face, textFace, 'Face should stay stable across text deltas');
   const streaming = wi.workingStatusForBorder(config, 80, {
     uiTheme: theme,
     now: 46000,
     tracker,
   });
-  assert.ok(streaming.includes('Generating 3s'), `Expected streaming label, got: ${streaming}`);
+  assert.ok(streaming.includes(`${textFace} generating... · 3s`), `Expected streaming label, got: ${streaming}`);
 
-  // 4. Tool execution and return to model wait
+  // 4. Tool execution uses Hermes waiting face and returns to model wait
   tracker.onToolStart('bash', 46000);
+  const toolFace = tracker.current().face;
+  assert.ok(wi.HERMES_WAITING_FACES.includes(toolFace), `Unexpected tool waiting face: ${toolFace}`);
   const toolRunning = wi.workingStatusForBorder(config, 80, {
     uiTheme: theme,
     now: 50000,
     tracker,
   });
-  assert.ok(toolRunning.includes('Running bash 4s'), `Expected tool label, got: ${toolRunning}`);
+  assert.ok(toolRunning.includes(`${toolFace} running bash... · 4s`), `Expected tool label, got: ${toolRunning}`);
 
   tracker.onToolEnd(50000);
+  const postToolPhase = tracker.current();
   const waitAfterTool = wi.workingStatusForBorder(config, 80, {
     uiTheme: theme,
     now: 52000,
     tracker,
   });
-  assert.ok(waitAfterTool.includes('Waiting for model 2s'), `Expected post-tool model wait, got: ${waitAfterTool}`);
+  assert.ok(
+    waitAfterTool.includes(`${postToolPhase.face} ${postToolPhase.verb}... · 2s`),
+    `Expected post-tool model wait, got: ${waitAfterTool}`,
+  );
   assert.ok(!waitAfterTool.includes('⚠'), 'Fresh model wait after tool should reset 30s slow timer');
 
   // 5. Non-spinner indicator (retry / compaction) passes through verbatim
@@ -118,7 +142,10 @@ const jiti = createJiti(__filename, {
       { now: 12000 },
     ),
   })[0];
-  assert.ok(topWithStatus.includes('⣾ Waiting for model 12s (esc to interrupt)'), `Top border missing status: ${topWithStatus}`);
+  assert.ok(
+    topWithStatus.includes('⣾ (¬‿¬) processing... · 12s (esc to interrupt)'),
+    `Top border missing status: ${topWithStatus}`,
+  );
 
   // 7. Cumulative error accumulator formats single-line in-place summary
   const errors = new wi.RunErrorAccumulator();

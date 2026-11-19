@@ -2,7 +2,7 @@
 
 This repository inlines two Pi extensions in source form and adds a Red Panda branding and workflow layer:
 
-- `src/starline/` originates from **pi-starline** (Starship-style status bar, pill interactions, mouse layer).
+- `src/starline/` originates from **pi-starline** (Starship-style status bar, pill interactions, mouse layer), with Hermes-style kawaii faces and thinking verbs in `working-indicator.ts` adapted from **hermes-agent** (`agent/display.py`).
 - `src/tidy/` originates from **pi-tidy** (tool folding, rounded message frames, Bash highlighting, clean copy).
 - `src/omp/` is ported and adapted from **omp (`v18.22.0`)** features suitable for the Pi `ExtensionAPI` (model roles & fallback chains, budget/duration guardrails, approval guards, motion presets, Git workflows, session stats & anonymization, TTSR steering, Advisor passive review).
 - `src/cindy/` is distilled from **Cindy** workflow specifications (two-stage skill catalog, delivery evidence ledger, static theme contrast check, and prompt guidelines).
