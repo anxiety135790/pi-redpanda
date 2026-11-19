@@ -30,7 +30,7 @@ export const SLOW_MODEL_WAIT_MS = 30_000;
 export type RunPhase =
 	| { kind: "idle" }
 	| { kind: "waiting_model"; startedAt: number; waitingSince: number }
-	| { kind: "streaming"; startedAt: number; subphase: "thinking" | "text" }
+	| { kind: "streaming"; startedAt: number; subphase: "thinking" | "text"; streamingSince: number }
 	| { kind: "tool"; startedAt: number; toolName: string; toolStartedAt: number };
 
 /**
@@ -56,7 +56,11 @@ export class RunPhaseTracker {
 
 	onStreaming(subphase: "thinking" | "text" = "text", now: number = Date.now()): void {
 		const startedAt = this.phase.kind === "idle" ? now : this.phase.startedAt;
-		this.phase = { kind: "streaming", startedAt, subphase };
+		const streamingSince =
+			this.phase.kind === "streaming" && this.phase.subphase === subphase
+				? this.phase.streamingSince
+				: now;
+		this.phase = { kind: "streaming", startedAt, subphase, streamingSince };
 	}
 
 	onToolStart(toolName: string, now: number = Date.now()): void {
@@ -88,7 +92,7 @@ export class RunErrorAccumulator {
 
 	record(message: string, now: number = Date.now()): void {
 		this.count += 1;
-		const singleLine = message.replace(/\s+/g, " ").trim() || "模型请求返回错误";
+		const singleLine = message.replace(/\s+/g, " ").trim() || "Model request failed";
 		this.lastMessage = singleLine.length > 160 ? `${singleLine.slice(0, 157)}...` : singleLine;
 		this.lastAt = now;
 	}
@@ -110,8 +114,8 @@ export class RunErrorAccumulator {
 		const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 		const text =
 			this.count === 1
-				? `❌ 请求失败 (${time}): ${this.lastMessage}`
-				: `❌ 累计失败 ×${this.count} (最近 ${time}): ${this.lastMessage}`;
+				? `❌ Request failed (${time}): ${this.lastMessage}`
+				: `❌ Failed ×${this.count} (last ${time}): ${this.lastMessage}`;
 		return uiTheme ? safeThemeFg(uiTheme, "error", text) : text;
 	}
 }
@@ -251,33 +255,34 @@ export function formatWorkingBorderStatus(
 ): string | undefined {
 	if (phase.kind === "idle") return undefined;
 	const now = options.now ?? Date.now();
-	const totalElapsed = buildElapsedLabel(Math.max(0, now - phase.startedAt));
 	let rendered: string;
 	switch (phase.kind) {
 		case "waiting_model": {
 			const waitMs = Math.max(0, now - phase.waitingSince);
+			const waitElapsed = buildElapsedLabel(waitMs);
 			if (waitMs >= SLOW_MODEL_WAIT_MS) {
 				rendered = paintStatus(
 					"⚠",
-					`等待模型响应已 ${buildElapsedLabel(waitMs)} (可能网关拥堵 · esc 中断)`,
+					`Waiting for model ${waitElapsed} (possible gateway congestion · esc to interrupt)`,
 					options.uiTheme,
 					"warning",
 				);
 			} else {
-				rendered = paintStatus(frame, `等待模型响应 ${totalElapsed} (esc 中断)`, options.uiTheme);
+				rendered = paintStatus(frame, `Waiting for model ${waitElapsed} (esc to interrupt)`, options.uiTheme);
 			}
 			break;
 		}
 		case "streaming": {
-			const verb = phase.subphase === "thinking" ? "思考中" : "生成中";
-			rendered = paintStatus(frame, `${verb} ${totalElapsed} (esc 中断)`, options.uiTheme);
+			const streamElapsed = buildElapsedLabel(Math.max(0, now - phase.streamingSince));
+			const verb = phase.subphase === "thinking" ? "Thinking" : "Generating";
+			rendered = paintStatus(frame, `${verb} ${streamElapsed} (esc to interrupt)`, options.uiTheme);
 			break;
 		}
 		case "tool": {
 			const toolElapsed = buildElapsedLabel(Math.max(0, now - phase.toolStartedAt));
 			rendered = paintStatus(
 				frame,
-				`工具执行: ${phase.toolName} ${toolElapsed} (esc 中断)`,
+				`Running ${phase.toolName} ${toolElapsed} (esc to interrupt)`,
 				options.uiTheme,
 			);
 			break;

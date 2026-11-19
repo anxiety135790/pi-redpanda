@@ -41,7 +41,7 @@ const jiti = createJiti(__filename, {
     now: 6000,
     tracker,
   });
-  assert.ok(waitingEarly.includes('等待模型响应 5s'), `Expected early wait label, got: ${waitingEarly}`);
+  assert.ok(waitingEarly.includes('Waiting for model 5s'), `Expected early wait label, got: ${waitingEarly}`);
   assert.ok(waitingEarly.includes('<accent>⣾</accent>'), `Expected mapped spinner, got: ${waitingEarly}`);
 
   // 2. Waiting for model response (>= 30s) triggers warning tone
@@ -50,25 +50,27 @@ const jiti = createJiti(__filename, {
     now: 1000 + wi.SLOW_MODEL_WAIT_MS + 5000,
     tracker,
   });
-  assert.ok(waitingSlow.includes('⚠ 等待模型响应已 35s'), `Expected slow warning, got: ${waitingSlow}`);
+  assert.ok(waitingSlow.includes('⚠ Waiting for model 35s'), `Expected slow warning, got: ${waitingSlow}`);
   assert.ok(waitingSlow.includes('<warning>'), `Expected warning color, got: ${waitingSlow}`);
 
-  // 3. Streaming thinking vs text
+  // 3. Streaming thinking vs text (phase-local timer, preserved across deltas)
   tracker.onStreaming('thinking', 40000);
+  tracker.onStreaming('thinking', 41000);
   const thinking = wi.workingStatusForBorder(config, 80, {
     uiTheme: theme,
     now: 42000,
     tracker,
   });
-  assert.ok(thinking.includes('思考中 41s'), `Expected thinking label, got: ${thinking}`);
+  assert.ok(thinking.includes('Thinking 2s'), `Expected thinking label, got: ${thinking}`);
 
   tracker.onStreaming('text', 43000);
+  tracker.onStreaming('text', 44500);
   const streaming = wi.workingStatusForBorder(config, 80, {
     uiTheme: theme,
     now: 46000,
     tracker,
   });
-  assert.ok(streaming.includes('生成中 45s'), `Expected streaming label, got: ${streaming}`);
+  assert.ok(streaming.includes('Generating 3s'), `Expected streaming label, got: ${streaming}`);
 
   // 4. Tool execution and return to model wait
   tracker.onToolStart('bash', 46000);
@@ -77,7 +79,7 @@ const jiti = createJiti(__filename, {
     now: 50000,
     tracker,
   });
-  assert.ok(toolRunning.includes('工具执行: bash 4s'), `Expected tool label, got: ${toolRunning}`);
+  assert.ok(toolRunning.includes('Running bash 4s'), `Expected tool label, got: ${toolRunning}`);
 
   tracker.onToolEnd(50000);
   const waitAfterTool = wi.workingStatusForBorder(config, 80, {
@@ -85,7 +87,7 @@ const jiti = createJiti(__filename, {
     now: 52000,
     tracker,
   });
-  assert.ok(waitAfterTool.includes('等待模型响应 51s'), `Expected post-tool model wait, got: ${waitAfterTool}`);
+  assert.ok(waitAfterTool.includes('Waiting for model 2s'), `Expected post-tool model wait, got: ${waitAfterTool}`);
   assert.ok(!waitAfterTool.includes('⚠'), 'Fresh model wait after tool should reset 30s slow timer');
 
   // 5. Non-spinner indicator (retry / compaction) passes through verbatim
@@ -116,18 +118,18 @@ const jiti = createJiti(__filename, {
       { now: 12000 },
     ),
   })[0];
-  assert.ok(topWithStatus.includes('⣾ 等待模型响应 12s (esc 中断)'), `Top border missing status: ${topWithStatus}`);
+  assert.ok(topWithStatus.includes('⣾ Waiting for model 12s (esc to interrupt)'), `Top border missing status: ${topWithStatus}`);
 
   // 7. Cumulative error accumulator formats single-line in-place summary
   const errors = new wi.RunErrorAccumulator();
   assert.equal(errors.formatLine(theme), undefined);
   errors.record('Connect Timeout Error (100.103.7.38:3425)', new Date(2026, 10, 19, 13, 4, 5).getTime());
   const firstErr = errors.formatLine(theme);
-  assert.ok(firstErr.includes('请求失败 (13:04:05): Connect Timeout Error'), `Unexpected first error line: ${firstErr}`);
+  assert.ok(firstErr.includes('Request failed (13:04:05): Connect Timeout Error'), `Unexpected first error line: ${firstErr}`);
   errors.record('Connect Timeout Error (100.103.7.38:3425)', new Date(2026, 10, 19, 13, 4, 15).getTime());
   errors.record('503 No capacity', new Date(2026, 10, 19, 13, 4, 25).getTime());
   const cumErr = errors.formatLine(theme);
-  assert.ok(cumErr.includes('累计失败 ×3 (最近 13:04:25): 503 No capacity'), `Unexpected cumulative error line: ${cumErr}`);
+  assert.ok(cumErr.includes('Failed ×3 (last 13:04:25): 503 No capacity'), `Unexpected cumulative error line: ${cumErr}`);
   assert.ok(cumErr.includes('<error>'), `Expected error color, got: ${cumErr}`);
   errors.clear();
   assert.equal(errors.formatLine(theme), undefined);

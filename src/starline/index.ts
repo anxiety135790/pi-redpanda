@@ -85,7 +85,7 @@ import { resetTpsTier } from "./tps-tier";
 import { installTranscriptJump } from "./transcript-jump";
 import { TurnClock } from "./turn-clock";
 import { PolishedEditor, WrappedPolishedEditor } from "./ui";
-import { defaultRunPhaseTracker, RunErrorAccumulator, setWorkingIndicator } from "./working-indicator";
+import { defaultRunPhaseTracker, setWorkingIndicator } from "./working-indicator";
 
 /**
  * `TuiAltScreen` is a value export in pi-tui >= 0.84. Some hosts (omp's legacy
@@ -193,15 +193,6 @@ export default function (pi: ExtensionAPI) {
 	const tpsHistory = new TpsHistory((point) => pi.appendEntry(TPS_ENTRY_TYPE, point));
 	setTpsHistory(tpsHistory);
 	const turnClock = new TurnClock();
-	const runErrorAccumulator = new RunErrorAccumulator();
-	let lastRunError: string | undefined;
-	const syncErrorWidget = (ctx: ExtensionContext) => {
-		if (!ctx.hasUI || !ctx.ui?.setWidget) return;
-		const line = runErrorAccumulator.formatLine(ctx.ui.theme);
-		ctx.ui.setWidget("redpanda-run-error", line ? [line] : undefined, {
-			placement: "aboveEditor",
-		});
-	};
 	const getActiveTheme = () => activeTheme;
 	const getCurrentConfig = () => currentConfig;
 	/**
@@ -738,9 +729,6 @@ export default function (pi: ExtensionAPI) {
 		liveTps.clear();
 		turnClock.clear();
 		defaultRunPhaseTracker.clear();
-		runErrorAccumulator.clear();
-		lastRunError = undefined;
-		syncErrorWidget(ctx);
 		// A resumed session carries its earlier points in the transcript; the pill
 		// starts from the last of them instead of an empty segment.
 		tpsHistory.restore(readSessionEntries(ctx));
@@ -818,9 +806,6 @@ export default function (pi: ExtensionAPI) {
 		liveTps.clear();
 		turnClock.clear();
 		defaultRunPhaseTracker.clear();
-		runErrorAccumulator.clear();
-		lastRunError = undefined;
-		syncErrorWidget(ctx);
 		cleanupUi(ctx);
 	});
 
@@ -834,7 +819,6 @@ export default function (pi: ExtensionAPI) {
 		// The window resets per run; the value it already measured stays on the pill.
 		liveTps.beginTurn();
 		turnClock.begin();
-		lastRunError = undefined;
 		defaultRunPhaseTracker.beginRun();
 		syncInteractiveState(event, ctx);
 	});
@@ -846,11 +830,6 @@ export default function (pi: ExtensionAPI) {
 		liveContext.clear();
 		turnClock.end();
 		defaultRunPhaseTracker.clear();
-		if (lastRunError) {
-			runErrorAccumulator.record(lastRunError);
-			lastRunError = undefined;
-			syncErrorWidget(ctx);
-		}
 		syncInteractiveAndProjectState(event, ctx);
 	});
 	pi.on("model_select", (event, ctx) => {
@@ -884,15 +863,9 @@ export default function (pi: ExtensionAPI) {
 		) {
 			liveContext.clear();
 			if (event.message.stopReason === "error") {
-				lastRunError = event.message.errorMessage || "模型请求返回错误";
 				defaultRunPhaseTracker.beginModelWait();
 			}
 		} else if (event.message.role === "assistant") {
-			lastRunError = undefined;
-			if (runErrorAccumulator.size() > 0) {
-				runErrorAccumulator.clear();
-				syncErrorWidget(ctx);
-			}
 			// The stream's `done` event never reaches an extension, so the output count
 			// has to be closed here, where the finished message arrives with its usage.
 			const output = event.message.usage?.output ?? 0;
