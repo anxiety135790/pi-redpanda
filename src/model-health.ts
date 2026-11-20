@@ -11,8 +11,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
+import { getAgentDir } from "./omp/config.ts";
 
 export type ModelLike = {
 	provider: string;
@@ -63,12 +63,16 @@ export type DefaultModelDiagnosis =
 			registryError?: string;
 	  };
 
+/**
+ * Pi's user directory, shared with the OMP config helpers so
+ * `PI_CODING_AGENT_DIR` moves settings and models-store together.
+ */
 export function getDefaultSettingsPath(): string {
-	return path.join(os.homedir(), ".pi", "agent", "settings.json");
+	return path.join(getAgentDir(), "settings.json");
 }
 
 export function getDefaultModelsStorePath(): string {
-	return path.join(os.homedir(), ".pi", "agent", "models-store.json");
+	return path.join(getAgentDir(), "models-store.json");
 }
 
 function isPlainObject(value: unknown): value is JsonRecord {
@@ -109,8 +113,15 @@ export function writeJsonRecord(
 	}
 	if (options?.backupSuffix && fs.existsSync(filePath)) {
 		const backupPath = `${filePath}${options.backupSuffix}`;
-		if (!fs.existsSync(backupPath)) {
+		if (fs.existsSync(backupPath)) {
+			if (!fs.statSync(backupPath).isFile()) {
+				throw new Error(`Backup path is not a file: ${backupPath}`);
+			}
+		} else {
 			fs.copyFileSync(filePath, backupPath);
+			if (!fs.existsSync(backupPath)) {
+				throw new Error(`Backup was not created: ${backupPath}`);
+			}
 		}
 	}
 	const payload = JSON.stringify(record, null, 2) + "\n";
