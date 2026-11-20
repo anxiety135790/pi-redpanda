@@ -1,24 +1,53 @@
 /**
  * OMP-ported Tool Approval Guard (`--approval-mode`, `/approval`).
  * Supports: `yolo`, `write`, `always-ask`, `always-ask-cached`.
+ *
+ * The guard fails closed. A call that needs a decision is blocked when there is
+ * no dialog-capable UI (print/JSON mode), when `confirm` is missing, or when the
+ * confirmation throws. RPC mode keeps its normal dialogs because `ctx.hasUI` is
+ * true there.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { normalizeApprovalMode, readOmpConfig, updateOmpConfig, type ApprovalMode } from "./config.ts";
+import {
+	isApprovalMode,
+	resolveApprovalMode,
+	updateOmpConfig,
+	type ApprovalMode,
+	type ApprovalModeResolution,
+} from "./config.ts";
 
-const WRITE_OR_EXEC_TOOLS = new Set(["bash", "write", "edit"]);
+const WRITE_OR_EXEC_TOOLS = new Set(["bash", "powershell", "write", "edit"]);
 
-export function buildApprovalSignature(toolName: string, input: unknown): string {
-	if (!input || typeof input !== "object") return toolName;
-	const rec = input as Record<string, unknown>;
-	if (toolName === "bash" && typeof rec.command === "string") {
-		const cmdHead = rec.command.trim().split(/\s+/).slice(0, 2).join(" ");
-		return `bash:${cmdHead}`;
-	}
-	if (typeof rec.path === "string") {
-		return `${toolName}:${rec.path}`;
-	}
-	return toolName;
+/**
+ * Exactly the read-only tools the cached mode may remember. Anything else --
+ * shell, write, edit, an extension tool, or an unknown future tool -- asks on
+ * every call.
+ */
+export const CACHEABLE_READ_ONLY_TOOLS = new Set(["read", "grep", "find", "ls"]);
+
+/** Canonical JSON so two equal inputs with different key order share a slot. */
+function stableStringify(value: unknown): string {
+	if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+	if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+	const rec = value as Record<string, unknown>;
+	return `{${Object.keys(rec)
+		.sort()
+		.map((key) => `${JSON.stringify(key)}:${stableStringify(rec[key])}`)
+		.join(",")}}`;
+}
+
+export function buildApprovalSignature(
+	toolName: string,
+	input: unknown,
+	scope: { sessionId?: string; cwd?: string } = {},
+): string {
+	return [
+		scope.sessionId ?? "ephemeral-session",
+		scope.cwd ?? "",
+		toolName,
+		stableStringify(input ?? null),
+	].join("\u0000");
 }
 
 export function summarizeToolCall(toolName: string, input: unknown): string {
@@ -34,6 +63,26 @@ export function summarizeToolCall(toolName: string, input: unknown): string {
 	return toolName;
 }
 
+/** The whole input, so the user approves what will actually run. */
+export function formatApprovalInput(input: unknown): string {
+	if (input === undefined) return "(no input)";
+	try {
+		return JSON.stringify(input, null, 2) ?? String(input);
+	} catch {
+		return String(input);
+	}
+}
+
+function approvalRequired(mode: ApprovalMode, toolName: string): boolean {
+	if (mode === "yolo") return false;
+	if (mode === "write") return WRITE_OR_EXEC_TOOLS.has(toolName);
+	return true;
+}
+
+function blocked(reason: string): { block: true; reason: string } {
+	return { block: true, reason };
+}
+
 export function initApprovalGuard(pi: ExtensionAPI) {
 	if (typeof pi.registerFlag === "function") {
 		pi.registerFlag("approval-mode", {
@@ -42,56 +91,106 @@ export function initApprovalGuard(pi: ExtensionAPI) {
 		});
 	}
 
+	// Session-scoped cache. Signatures include the session id, cwd, tool and full
+	// input, so a resume in another directory or a call with different arguments
+	// is a different decision.
 	const sessionApprovedSignatures = new Set<string>();
+	let invalidFlagReported = false;
 
-	const getEffectiveMode = (): ApprovalMode => {
+	const getEffectiveMode = (): ApprovalModeResolution & { invalidFlag?: string } => {
 		const flag = typeof pi.getFlag === "function" ? pi.getFlag("approval-mode") : undefined;
 		if (typeof flag === "string" && flag.trim()) {
-			return normalizeApprovalMode(flag.trim().toLowerCase());
+			const raw = flag.trim();
+			const lowered = raw.toLowerCase();
+			if (isApprovalMode(lowered)) {
+				return { mode: lowered, source: "explicit", rawMode: raw };
+			}
+			// Reject the override rather than normalizing an unknown value to yolo.
+			return { ...resolveApprovalMode(), invalidFlag: raw };
 		}
-		return readOmpConfig().approval.mode;
+		return resolveApprovalMode();
 	};
+
+	const scopeFor = (ctx: { sessionManager?: { getSessionId?: () => string }; cwd?: string }) => ({
+		sessionId: ctx.sessionManager?.getSessionId?.(),
+		cwd: ctx.cwd,
+	});
 
 	pi.on("session_start", () => {
 		sessionApprovedSignatures.clear();
+		invalidFlagReported = false;
 	});
 
 	pi.on("tool_call", async (event, ctx) => {
-		const mode = getEffectiveMode();
-		if (mode === "yolo") return;
-		if (mode === "write" && !WRITE_OR_EXEC_TOOLS.has(event.toolName)) return;
-
-		const sig = buildApprovalSignature(event.toolName, event.input);
-		if (mode === "always-ask-cached" && sessionApprovedSignatures.has(sig)) {
-			return;
+		const resolved = getEffectiveMode();
+		if (resolved.invalidFlag && !invalidFlagReported) {
+			invalidFlagReported = true;
+			ctx.ui?.notify?.(
+				`⚠️ Ignoring invalid --approval-mode value "${resolved.invalidFlag}". Using ${resolved.mode} from config.`,
+				"warning",
+			);
 		}
+		const mode = resolved.mode;
+		if (!approvalRequired(mode, event.toolName)) return;
 
-		if (!ctx.hasUI || typeof ctx.ui?.confirm !== "function") {
+		const sig = buildApprovalSignature(event.toolName, event.input, scopeFor(ctx));
+		if (
+			mode === "always-ask-cached" &&
+			CACHEABLE_READ_ONLY_TOOLS.has(event.toolName) &&
+			sessionApprovedSignatures.has(sig)
+		) {
 			return;
 		}
 
 		const summary = summarizeToolCall(event.toolName, event.input);
-		const approved = await ctx.ui.confirm("Tool Approval Guard", `Allow executing ${summary}?`);
-		if (!approved) {
-			return { block: true, reason: `User denied tool call (${summary})` };
+		if (!ctx.hasUI || typeof ctx.ui?.confirm !== "function") {
+			return blocked(
+				`Approval required for ${event.toolName}, but no interactive UI is available (${ctx.mode ?? "non-interactive"} mode); the call was blocked.`,
+			);
 		}
 
-		if (mode === "always-ask-cached") {
+		let approved: boolean;
+		try {
+			approved = await ctx.ui.confirm(
+				"Tool Approval Guard",
+				`Allow executing ${summary}?\n\nTool: ${event.toolName}\nInput:\n${formatApprovalInput(event.input)}`,
+			);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			return blocked(
+				`Approval for ${event.toolName} could not be completed (${message}); the call was blocked.`,
+			);
+		}
+		if (!approved) {
+			return blocked(`User denied tool call (${summary})`);
+		}
+
+		if (mode === "always-ask-cached" && CACHEABLE_READ_ONLY_TOOLS.has(event.toolName)) {
 			sessionApprovedSignatures.add(sig);
 		}
 	});
+
+	const modeHelp =
+		"Modes: yolo (auto) | write (prompt on bash/powershell/write/edit) | always-ask (every call) | always-ask-cached (read/grep/find/ls once per session+cwd+input; other tools every time) | clear-cache";
 
 	pi.registerCommand("approval", {
 		description: "Configure tool approval mode (/approval [yolo|write|always-ask|always-ask-cached|clear-cache])",
 		handler: async (args, ctx) => {
 			const arg = (typeof args === "string" ? args : "").trim().toLowerCase();
 			if (!arg) {
-				const mode = getEffectiveMode();
+				const resolved = getEffectiveMode();
+				const sourceLine =
+					resolved.source === "explicit"
+						? `explicit (${resolved.rawMode})`
+						: resolved.source === "corrupt"
+							? `corrupt config, failing closed (${resolved.error ?? "invalid approval config"})`
+							: "unconfigured (default)";
 				ctx.ui.notify(
-					`🛡️ Current tool approval mode: ${mode}\n` +
-						`Cached signatures: ${sessionApprovedSignatures.size}\n\n` +
-						"Modes: yolo (auto) | write (prompt on bash/write/edit) | always-ask (every call) | always-ask-cached (once per signature) | clear-cache",
-					"info",
+					`🛡️ Current tool approval mode: ${resolved.mode}\n` +
+						`Config: ${sourceLine}\n` +
+						`Cached read-only signatures: ${sessionApprovedSignatures.size}\n\n` +
+						modeHelp,
+					resolved.source === "corrupt" ? "warning" : "info",
 				);
 				return;
 			}
@@ -102,8 +201,8 @@ export function initApprovalGuard(pi: ExtensionAPI) {
 				return;
 			}
 
-			if (arg !== "yolo" && arg !== "write" && arg !== "always-ask" && arg !== "always-ask-cached") {
-				ctx.ui.notify("Usage: /approval [yolo|write|always-ask|always-ask-cached|clear-cache]", "warning");
+			if (!isApprovalMode(arg)) {
+				ctx.ui.notify(`Usage: /approval [yolo|write|always-ask|always-ask-cached|clear-cache]`, "warning");
 				return;
 			}
 

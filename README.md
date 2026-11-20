@@ -27,8 +27,8 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 | Command | Description |
 | --- | --- |
 | `/resilience` | Inspect retry policy and default model health status |
-| `/resilience apply` | Write retry policy and repair invalid default model prefix |
-| `/resilience fix-model` | Sync default model configuration and clean stale `models-store.json` cache |
+| `/resilience apply` | Show the managed retry changes, merge only `retry`/`retry.provider` fields, back up, atomically write, then repair an invalid default model through the same `fix-model` logic |
+| `/resilience fix-model` | Sync default model configuration and clean stale `models-store.json` cache; both commands resolve `<agent-dir>` through `PI_CODING_AGENT_DIR` |
 
 ### Roles, Guardrails & Session Utilities
 
@@ -36,12 +36,12 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 | --- | --- | --- |
 | `/role` | `--smol`, `--slow`, `--prewalk` | `modelRoles` switching, `prewalk` auto-switch, and `fallbackChains` failover |
 | `/budget` | `--warn-cost`, `--max-cost`, `--max-time` | Session cost and duration budget guardrails |
-| `/approval` | `--approval-mode` | Tool call approval mode (`yolo` / `write` / `always-ask` / `always-ask-cached`) |
+| `/approval` | `--approval-mode` | Tool call approval mode (`yolo` / `write` / `always-ask` / `always-ask-cached`); fails closed when a dialog cannot be shown, and the cached mode remembers only `read`/`grep`/`find`/`ls` per session, cwd and full input |
 | `/motion` | `--motion` | Motion preset (`full` / `reduced` / `none`) and hidden thinking label control |
 | `/commit` | — | Git commit helper |
 | `/worktree` | — | Git branch worktree management |
 | `/stats` | — | Current session usage statistics |
-| `/anonymize` | — | Export sanitized session log |
+| `/anonymize` | — | Export a whitelisted session summary (counts, models, tool names, usage, status) with no message content; `/anonymize --detailed [path]` exports structured redacted entries and asks for manual review |
 | `/ttsr` | — | Time-Traveling Stream Rules (TTSR) steering & blocking |
 | `/advisor` | `--advisor` | Advisor passive side-channel review |
 
@@ -64,7 +64,16 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 
 > Fonts (Nerd Font icons, CJK glyphs) are provided by your terminal; this extension does not install any system fonts.
 
+## Approval and Export Safety
+
+- `/approval` fails closed: print/JSON mode, a missing `confirm`, or a throwing dialog blocks the call instead of running it. RPC keeps the normal confirmation dialog.
+- `write` covers `bash`, the optional `powershell` tool, `write` and `edit`. The cached mode only remembers `read`, `grep`, `find` and `ls`, keyed by session, working directory, tool and the complete input; every other tool asks each time.
+- A missing approval config uses the default and reports `unconfigured`; an explicit `yolo` is reported as explicit; a corrupt file or invalid `approval.mode` fails closed to `always-ask`. An invalid `--approval-mode` override is rejected with a warning.
+- `/anonymize` writes a whitelisted summary (counts, model names, tool names, usage totals, timestamps, cwd placeholder) with no message content. `/anonymize --detailed [path]` performs structured redaction of credentials, credential-bearing URLs, private keys and paths, and warns that the result still needs manual review.
+
 ## Development & Testing
+
+`npm run check` runs the typecheck and every regression file. CI runs the same command on Windows and Linux (`.github/workflows/ci.yml`).
 
 ```bash
 npm install          # Install devDependencies for typechecking and tests

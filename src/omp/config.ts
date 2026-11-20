@@ -111,16 +111,79 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function normalizeApprovalMode(value: unknown): ApprovalMode {
-	if (
+export function isApprovalMode(value: unknown): value is ApprovalMode {
+	return (
 		value === "yolo" ||
 		value === "write" ||
 		value === "always-ask" ||
 		value === "always-ask-cached"
-	) {
-		return value;
+	);
+}
+
+export function normalizeApprovalMode(value: unknown): ApprovalMode {
+	return isApprovalMode(value) ? value : "yolo";
+}
+
+export type ApprovalModeSource = "unconfigured" | "explicit" | "corrupt";
+
+export interface ApprovalModeResolution {
+	mode: ApprovalMode;
+	source: ApprovalModeSource;
+	/** The raw configured value when one was present. */
+	rawMode?: string;
+	/** Why a corrupt config fell back to the fail-closed mode. */
+	error?: string;
+}
+
+/**
+ * Resolve only the approval mode, keeping the difference between "nothing was
+ * configured" (the yolo default), an explicit yolo, and a damaged config.
+ * A damaged file must never silently behave as yolo: it fails closed to
+ * always-ask so the user can inspect it.
+ */
+export function resolveApprovalMode(filePath = getOmpConfigPath()): ApprovalModeResolution {
+	if (!fs.existsSync(filePath)) {
+		return { mode: DEFAULT_OMP_CONFIG.approval.mode, source: "unconfigured" };
 	}
-	return "yolo";
+	let raw: unknown;
+	try {
+		raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
+	} catch (error) {
+		return {
+			mode: "always-ask",
+			source: "corrupt",
+			error: error instanceof Error ? error.message : String(error),
+		};
+	}
+	if (!isPlainObject(raw)) {
+		return { mode: "always-ask", source: "corrupt", error: "top-level JSON value must be an object" };
+	}
+	if (raw.approval === undefined) {
+		return { mode: DEFAULT_OMP_CONFIG.approval.mode, source: "unconfigured" };
+	}
+	if (!isPlainObject(raw.approval)) {
+		return { mode: "always-ask", source: "corrupt", error: "approval must be an object" };
+	}
+	const rawMode = raw.approval.mode;
+	if (rawMode === undefined) {
+		return { mode: DEFAULT_OMP_CONFIG.approval.mode, source: "unconfigured" };
+	}
+	if (isApprovalMode(rawMode)) {
+		return { mode: rawMode, source: "explicit", rawMode };
+	}
+	return {
+		mode: "always-ask",
+		source: "corrupt",
+		rawMode: typeof rawMode === "string" ? rawMode : JSON.stringify(rawMode),
+		error: "approval.mode is not one of yolo|write|always-ask|always-ask-cached",
+	};
+}
+
+function corruptConfigFallback(): OmpPortConfig {
+	return {
+		...structuredClone(DEFAULT_OMP_CONFIG),
+		approval: { mode: "always-ask" },
+	};
 }
 
 export function normalizeMotionPreset(value: unknown): MotionPreset {
@@ -136,14 +199,15 @@ export function readOmpConfig(filePath = getOmpConfigPath()): OmpPortConfig {
 	}
 	try {
 		const raw = JSON.parse(fs.readFileSync(filePath, "utf8")) as unknown;
-		if (!isPlainObject(raw)) return structuredClone(DEFAULT_OMP_CONFIG);
+		if (!isPlainObject(raw)) return corruptConfigFallback();
 
 		const roles = isPlainObject(raw.modelRoles) ? (raw.modelRoles as ModelRolesConfig) : {};
 		const fb = isPlainObject(raw.modelFallback) ? raw.modelFallback : {};
 		const chains = isPlainObject(fb.chains) ? (fb.chains as Record<string, string[]>) : {};
 		const pw = isPlainObject(raw.prewalk) ? raw.prewalk : {};
 		const gr = isPlainObject(raw.guardrails) ? raw.guardrails : {};
-		const ap = isPlainObject(raw.approval) ? raw.approval : {};
+		const approvalRaw = raw.approval;
+		const ap = isPlainObject(approvalRaw) ? approvalRaw : {};
 		const tt = isPlainObject(raw.ttsr) ? raw.ttsr : {};
 		const ad = isPlainObject(raw.advisor) ? raw.advisor : {};
 
@@ -190,7 +254,14 @@ export function readOmpConfig(filePath = getOmpConfigPath()): OmpPortConfig {
 					typeof gr.maxTimeSeconds === "number" && gr.maxTimeSeconds > 0 ? gr.maxTimeSeconds : undefined,
 			},
 			approval: {
-				mode: normalizeApprovalMode(ap.mode),
+				mode:
+					approvalRaw !== undefined && !isPlainObject(approvalRaw)
+						? "always-ask"
+						: ap.mode === undefined
+							? DEFAULT_OMP_CONFIG.approval.mode
+							: isApprovalMode(ap.mode)
+								? ap.mode
+								: "always-ask",
 			},
 			motion: normalizeMotionPreset(raw.motion),
 			hiddenThinkingLabel:
@@ -212,7 +283,7 @@ export function readOmpConfig(filePath = getOmpConfigPath()): OmpPortConfig {
 			},
 		};
 	} catch {
-		return structuredClone(DEFAULT_OMP_CONFIG);
+		return corruptConfigFallback();
 	}
 }
 
