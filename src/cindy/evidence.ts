@@ -4,7 +4,8 @@
  * checks are never misreported as current PASS, and unrun checks stay NOT_RUN.
  */
 
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export type EvidenceStatus = "PASS" | "FAIL" | "STALE" | "NOT_RUN" | "UNKNOWN";
@@ -25,36 +26,56 @@ export function isVerificationCommand(command: string): boolean {
 	return VERIFICATION_CMD_RE.test(command.trim());
 }
 
-export function probeGitSnapshot(cwd = process.cwd()): { gitHead?: string; dirty?: boolean } {
+const execFileAsync = promisify(execFile);
+const GIT_PROBE_TIMEOUT_MS = 1500;
+
+async function readGit(cwd: string, args: string[]): Promise<string | undefined> {
 	try {
-		const gitHead = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+		const { stdout } = await execFileAsync("git", args, {
 			cwd,
 			encoding: "utf8",
-			timeout: 1500,
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
-		const statusOut = execFileSync("git", ["status", "--porcelain"], {
-			cwd,
-			encoding: "utf8",
-			timeout: 1500,
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
-		return { gitHead: gitHead || undefined, dirty: statusOut.length > 0 };
+			timeout: GIT_PROBE_TIMEOUT_MS,
+			windowsHide: true,
+		});
+		return String(stdout).trim();
 	} catch {
-		return {};
+		return undefined;
 	}
+}
+
+/**
+ * Read the commit snapshot without blocking the event loop. Both calls have a
+ * timeout; a timeout or missing repository yields the same empty snapshot the
+ * previous synchronous probe returned.
+ */
+export async function probeGitSnapshot(
+	cwd = process.cwd(),
+): Promise<{ gitHead?: string; dirty?: boolean }> {
+	const [gitHead, statusOut] = await Promise.all([
+		readGit(cwd, ["rev-parse", "--short", "HEAD"]),
+		readGit(cwd, ["status", "--porcelain"]),
+	]);
+	if (gitHead === undefined && statusOut === undefined) return {};
+	return { gitHead: gitHead || undefined, dirty: (statusOut ?? "").length > 0 };
 }
 
 export class EvidenceLedger {
 	private records = new Map<string, EvidenceRecord>();
 	private editedFiles = new Set<string>();
+	private generation = 0;
+	private probeSeq = 0;
+	private lastProbeByCommand = new Map<string, number>();
 
 	reset(): void {
 		this.records.clear();
 		this.editedFiles.clear();
+		this.generation = 0;
+		this.probeSeq = 0;
+		this.lastProbeByCommand.clear();
 	}
 
 	recordEdit(targetPath?: string): void {
+		this.generation += 1;
 		if (targetPath) this.editedFiles.add(targetPath);
 		for (const [cmd, rec] of this.records.entries()) {
 			if (rec.status === "PASS") {
@@ -71,8 +92,9 @@ export class EvidenceLedger {
 
 	recordCheck(
 		command: string,
-		status: Exclude<EvidenceStatus, "STALE">,
+		status: EvidenceStatus,
 		snapshot: { gitHead?: string; dirty?: boolean } = {},
+		staleReason?: string,
 	): void {
 		const normalized = command.trim();
 		if (!normalized) return;
@@ -82,7 +104,35 @@ export class EvidenceLedger {
 			timestamp: new Date().toISOString(),
 			gitHead: snapshot.gitHead,
 			dirty: snapshot.dirty,
+			staleReason,
 		});
+	}
+
+	/**
+	 * Async probe with two guards: an edit during the probe turns a PASS into
+	 * STALE, and an older probe finishing after a newer one cannot overwrite the
+	 * newer record for the same command.
+	 */
+	async recordProbedCheck(
+		command: string,
+		status: Exclude<EvidenceStatus, "STALE">,
+		cwd = process.cwd(),
+	): Promise<void> {
+		const normalized = command.trim();
+		if (!normalized) return;
+		const seq = ++this.probeSeq;
+		const generation = this.generation;
+		const snapshot = await probeGitSnapshot(cwd);
+		const last = this.lastProbeByCommand.get(normalized) ?? 0;
+		if (seq < last) return;
+		this.lastProbeByCommand.set(normalized, seq);
+		const becameStale = generation !== this.generation && status === "PASS";
+		this.recordCheck(
+			normalized,
+			becameStale ? "STALE" : status,
+			snapshot,
+			becameStale ? "Workspace changed while the git status probe was running" : undefined,
+		);
 	}
 
 	getRecords(): EvidenceRecord[] {
@@ -147,7 +197,7 @@ export function initEvidenceTracker(pi: ExtensionAPI): EvidenceLedger {
 		}
 	});
 
-	pi.on("tool_result", (event) => {
+	pi.on("tool_result", async (event) => {
 		const callId =
 			typeof (event as { toolCallId?: unknown }).toolCallId === "string"
 				? (event as { toolCallId: string }).toolCallId
@@ -166,11 +216,11 @@ export function initEvidenceTracker(pi: ExtensionAPI): EvidenceLedger {
 		if (callId && pendingById.has(callId)) {
 			const cmd = pendingById.get(callId)!;
 			pendingById.delete(callId);
-			ledger.recordCheck(cmd, isError ? "FAIL" : "PASS", probeGitSnapshot());
+			await ledger.recordProbedCheck(cmd, isError ? "FAIL" : "PASS");
 		}
 	});
 
-	pi.on("turn_end", (event) => {
+	pi.on("turn_end", async (event) => {
 		// Fallback for environments/mocks that emit turn_end without tool_result.
 		if (pendingEditsById.size > 0) {
 			const results = Array.isArray(event.toolResults) ? event.toolResults : [];
@@ -187,18 +237,17 @@ export function initEvidenceTracker(pi: ExtensionAPI): EvidenceLedger {
 
 		if (pendingById.size === 0) return;
 		const results = Array.isArray(event.toolResults) ? event.toolResults : [];
-		const snapshot = probeGitSnapshot();
 		for (const [callId, cmd] of pendingById.entries()) {
 			const matched = results.find(
 				(r) => (r as { toolCallId?: unknown }).toolCallId === callId,
 			) as { isError?: boolean } | undefined;
 			if (matched) {
-				ledger.recordCheck(cmd, matched.isError ? "FAIL" : "PASS", snapshot);
+				await ledger.recordProbedCheck(cmd, matched.isError ? "FAIL" : "PASS");
 			} else if (results.length === 0) {
-				ledger.recordCheck(cmd, "UNKNOWN", snapshot);
+				await ledger.recordProbedCheck(cmd, "UNKNOWN");
 			} else {
 				// Tool call never produced a matching result (e.g. blocked before execution).
-				ledger.recordCheck(cmd, "NOT_RUN", snapshot);
+				await ledger.recordProbedCheck(cmd, "NOT_RUN");
 			}
 		}
 		pendingById.clear();

@@ -40,7 +40,6 @@ import { renderStyleForSource } from "./style";
 import { subagentsSegmentText } from "./subagent-fleet";
 import { activeTpsHistory } from "./tps-history";
 import { medianTps, tpsTierFor } from "./tps-tier";
-import type { TurnTiming } from "./turn-clock";
 import { modelPillLabel } from "./working-indicator";
 
 /**
@@ -119,8 +118,6 @@ export function installFooter(
 		getLiveContext?: () => LiveContextOverride | undefined;
 		/** Decode throughput of the latest assistant message, or undefined before one landed. */
 		getLiveTps?: () => number | undefined;
-		/** The current run's elapsed time, and the last run's total. */
-		getTurnTiming?: () => TurnTiming;
 		getThinkingLevel?: () => string | undefined;
 	},
 ): void {
@@ -319,13 +316,9 @@ export function installFooter(
 							theme,
 							colorSource,
 							config.colors.model,
-							// While the agent works the spinner takes the icon's slot at the same
-							// display width, so the pill never resizes, and the run's elapsed time
-							// joins the name behind it.
-							modelPillLabel(config.icons.model, state.modelLabel, {
-								ascii: iconMode === "ascii",
-								timing: hooks.getTurnTiming?.(),
-							}),
+							// The live elapsed time lives on the top border; the model pill keeps
+							// its stable icon and name so it never reflows.
+							modelPillLabel(config.icons.model, state.modelLabel),
 						)
 					: "";
 				// "off" reads as no thinking at all, matching the editor metadata line.

@@ -24,12 +24,50 @@ import { checkAndRepairDefaultModelOnStartup } from "./model-health.ts";
 import { initOmpFeatures, type OmpPortControllers } from "./omp/index.ts";
 import { initCindyFeatures, injectCindyPromptGuidelines } from "./cindy/index.ts";
 
-const TOOL_DISCOVERY_GUIDELINES = [
-  "Keep tool loading narrow. When using native tool_search, specify an exact tool name when known and pass limit: 1; load additional tools only when needed. If the match is unsuitable, refine the query before widening the limit.",
-  "For Web tasks, discover web_search for search or fetch_content for a URL; discover get_search_content or source_check when the task needs them.",
-  "Prefer codemode for batch or multi-step tool work and filtering large results. Use searchTools(query, { limit: 1 }), inspect the match with describeTool(name) as needed, then call tools.<name>(args). Discovery through codemode does not add native tool declarations. Use native tool_search when direct calls are more suitable or codemode is unavailable.",
-  "For filesystem MCP discovery in codemode, use searchTools(query, { namespace: \"mcp__filesystem\", limit: 1 }). Native tool_search has no namespace option. Prefer the built-in file tools when they already meet the task.",
+const TOOL_DISCOVERY_GUIDELINES: ReadonlyArray<{ tools: readonly string[]; text: string }> = [
+  {
+    tools: ["tool_search"],
+    text: "Keep tool loading narrow. When using native tool_search, specify an exact tool name when known and pass limit: 1; load additional tools only when needed. If the match is unsuitable, refine the query before widening the limit.",
+  },
+  {
+    tools: ["web_search", "fetch_content"],
+    text: "For Web tasks, discover web_search for search or fetch_content for a URL; discover get_search_content or source_check when the task needs them.",
+  },
+  {
+    tools: ["codemode"],
+    text: "Prefer codemode for batch or multi-step tool work and filtering large results. Use searchTools(query, { limit: 1 }), inspect the match with describeTool(name) as needed, then call tools.<name>(args). Discovery through codemode does not add native tool declarations. Use native tool_search when direct calls are more suitable or codemode is unavailable.",
+  },
+  {
+    tools: ["mcp__filesystem"],
+    text: "For filesystem MCP discovery in codemode, use searchTools(query, { namespace: \"mcp__filesystem\", limit: 1 }). Native tool_search has no namespace option. Prefer the built-in file tools when they already meet the task.",
+  },
 ];
+
+function activeToolNames(pi: ExtensionAPI): Set<string> {
+  const names = new Set<string>();
+  try {
+    const tools =
+      typeof pi.getActiveTools === "function"
+        ? pi.getActiveTools()
+        : typeof pi.getAllTools === "function"
+          ? pi.getAllTools()
+          : [];
+    for (const tool of tools as Array<string | { name?: string }>) {
+      const name = typeof tool === "string" ? tool : tool?.name;
+      if (typeof name === "string" && name) names.add(name);
+    }
+  } catch {
+    // A host without tool introspection gets no tool-specific guidance.
+  }
+  return names;
+}
+
+function toolDiscoveryGuidelines(pi: ExtensionAPI): string[] {
+  const available = activeToolNames(pi);
+  return TOOL_DISCOVERY_GUIDELINES.filter((entry) => entry.tools.some((name) => available.has(name))).map(
+    (entry) => entry.text,
+  );
+}
 
 export default function (pi: ExtensionAPI) {
   const status = { starline: false, tidy: false, resilience: false, omp: false, cindy: false };
@@ -79,7 +117,7 @@ export default function (pi: ExtensionAPI) {
     }
     const guidelines = event?.systemPromptOptions?.promptGuidelines;
     if (Array.isArray(guidelines)) {
-      for (const guideline of TOOL_DISCOVERY_GUIDELINES) {
+      for (const guideline of toolDiscoveryGuidelines(pi)) {
         if (!guidelines.includes(guideline)) guidelines.push(guideline);
       }
       injectCindyPromptGuidelines(guidelines);

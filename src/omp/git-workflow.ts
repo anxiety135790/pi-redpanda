@@ -8,17 +8,54 @@ import { promisify } from "node:util";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const execFileAsync = promisify(execFile);
+const GIT_TIMEOUT_MS = 10_000;
 
-async function runGit(args: string[], cwd: string): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+export type GitFailureKind = "cancelled" | "timeout" | "failed";
+
+export interface GitRunResult {
+	ok: boolean;
+	stdout: string;
+	stderr: string;
+	failure?: GitFailureKind;
+}
+
+/** Classify an execFile failure without relying on a specific Node version. */
+export function classifyGitFailure(error: unknown, signal?: AbortSignal): GitFailureKind {
+	const err = error as { name?: string; code?: string; killed?: boolean; signal?: string } | undefined;
+	if (signal?.aborted || err?.name === "AbortError" || err?.code === "ABORT_ERR") return "cancelled";
+	if (err?.killed || err?.signal === "SIGTERM" || err?.code === "ETIMEDOUT") return "timeout";
+	return "failed";
+}
+
+function gitFailureLabel(failure: GitFailureKind | undefined): string {
+	if (failure === "cancelled") return "Git command cancelled";
+	if (failure === "timeout") return `Git command timed out after ${GIT_TIMEOUT_MS}ms`;
+	return "Git command failed";
+}
+
+export async function runGit(
+	args: string[],
+	cwd: string,
+	options: { timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<GitRunResult> {
+	const timeoutMs = options.timeoutMs ?? GIT_TIMEOUT_MS;
 	try {
-		const { stdout, stderr } = await execFileAsync("git", args, { cwd, windowsHide: true });
+		const { stdout, stderr } = await execFileAsync("git", args, {
+			cwd,
+			windowsHide: true,
+			timeout: timeoutMs,
+			signal: options.signal,
+		});
 		return { ok: true, stdout: stdout.trim(), stderr: stderr.trim() };
 	} catch (error: unknown) {
 		const err = error as { stdout?: string; stderr?: string; message?: string };
+		const failure = classifyGitFailure(error, options.signal);
+		const detail = (err.stderr ?? "").trim() || (err.stdout ?? "").trim() || err.message || "";
 		return {
 			ok: false,
 			stdout: (err.stdout ?? "").trim(),
-			stderr: (err.stderr ?? err.message ?? "git command failed").trim(),
+			stderr: detail ? `${gitFailureLabel(failure)}: ${detail}` : gitFailureLabel(failure),
+			failure,
 		};
 	}
 }
@@ -36,13 +73,14 @@ export function suggestCommitMessage(stagedFiles: string[]): string {
 }
 
 export function initGitWorkflow(pi: ExtensionAPI) {
+	const runOpts = (ctx: { signal?: AbortSignal }) => ({ signal: ctx.signal, timeoutMs: GIT_TIMEOUT_MS });
 	pi.registerCommand("commit", {
 		description: "Inspect staged changes and assist with commit (/commit [commit message])",
 		handler: async (args, ctx) => {
 			const cwd = ctx.cwd || process.cwd();
 			const customMsg = (typeof args === "string" ? args : "").trim();
 
-			const staged = await runGit(["diff", "--cached", "--name-only"], cwd);
+			const staged = await runGit(["diff", "--cached", "--name-only"], cwd, runOpts(ctx));
 			if (!staged.ok) {
 				ctx.ui.notify(`❌ Git check failed: ${staged.stderr}`, "error");
 				return;
@@ -54,7 +92,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 				return;
 			}
 
-			const stat = await runGit(["diff", "--cached", "--stat"], cwd);
+			const stat = await runGit(["diff", "--cached", "--stat"], cwd, runOpts(ctx));
 			const message = customMsg || suggestCommitMessage(files);
 
 			if (!customMsg && ctx.hasUI && typeof ctx.ui.confirm === "function") {
@@ -68,7 +106,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 				}
 			}
 
-			const committed = await runGit(["commit", "-m", message], cwd);
+			const committed = await runGit(["commit", "-m", message], cwd, runOpts(ctx));
 			if (!committed.ok) {
 				ctx.ui.notify(`❌ Commit failed: ${committed.stderr || committed.stdout}`, "error");
 				return;
@@ -86,7 +124,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 			const sub = (parts[0] || "list").toLowerCase();
 
 			if (sub === "list") {
-				const res = await runGit(["worktree", "list"], cwd);
+				const res = await runGit(["worktree", "list"], cwd, runOpts(ctx));
 				ctx.ui.notify(
 					res.ok ? `🌳 Git Worktrees:\n${res.stdout || "(empty)"}` : `❌ Query failed: ${res.stderr}`,
 					res.ok ? "info" : "error",
@@ -101,9 +139,13 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 					return;
 				}
 				const targetPath = parts[2] || path.resolve(cwd, "..", `${path.basename(cwd)}-${branch.replace(/[\\/]/g, "-")}`);
-				const res = await runGit(["worktree", "add", "-b", branch, targetPath], cwd);
+				const res = await runGit(["worktree", "add", "-b", branch, targetPath], cwd, runOpts(ctx));
 				if (!res.ok) {
-					const fallback = await runGit(["worktree", "add", targetPath, branch], cwd);
+					if (res.failure === "cancelled" || res.failure === "timeout") {
+						ctx.ui.notify(`❌ ${res.stderr}`, "error");
+						return;
+					}
+					const fallback = await runGit(["worktree", "add", targetPath, branch], cwd, runOpts(ctx));
 					ctx.ui.notify(
 						fallback.ok
 							? `🌳 Created Worktree: ${targetPath} (${branch})`
@@ -122,7 +164,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 					ctx.ui.notify("Usage: /worktree remove <path>", "warning");
 					return;
 				}
-				const res = await runGit(["worktree", "remove", targetPath], cwd);
+				const res = await runGit(["worktree", "remove", targetPath], cwd, runOpts(ctx));
 				ctx.ui.notify(
 					res.ok ? `🧹 Removed Worktree: ${targetPath}` : `❌ Failed to remove worktree: ${res.stderr}`,
 					res.ok ? "info" : "error",

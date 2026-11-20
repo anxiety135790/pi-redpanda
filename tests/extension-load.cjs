@@ -30,11 +30,25 @@ async function main() {
   const originalError = console.error;
   console.error = (...args) => { failures.push(args.join(' ')); };
 
+  let activeTools = ['tool_search', 'web_search', 'fetch_content', 'codemode', 'mcp__filesystem', 'read'];
   const fakePi = {
-    on: (name, handler) => { events.set(name, handler); },
+    // Multiple handlers for the same event must all be kept, in registration order.
+    on: (name, handler) => {
+      if (!events.has(name)) events.set(name, []);
+      events.get(name).push(handler);
+    },
     registerCommand: (name) => { commands.push(name); },
     registerToolRenderer: () => {},
+    getActiveTools: () => activeTools,
     events: { on() {}, off() {}, emit() {} },
+  };
+
+  const runEvent = async (name, event) => {
+    const results = [];
+    for (const handler of events.get(name) || []) {
+      results.push(await handler(event));
+    }
+    return results;
   };
 
   try {
@@ -47,17 +61,34 @@ async function main() {
     assert.ok(commands.includes(name), `missing command: /${name} (got ${commands.join(', ')})`);
   }
   assert.ok(events.has('session_start'), 'session_start must be connected');
+  assert.ok((events.get('session_start') || []).length >= 1, 'session_start handlers must be retained in order');
   assert.ok(events.has('before_agent_start'), 'tool guidance must be injected before each agent run');
+  assert.ok((events.get('before_agent_start') || []).length >= 2, 'multiple before_agent_start handlers must all be retained');
+
   const promptGuidelines = [];
-  events.get('before_agent_start')({ systemPromptOptions: { promptGuidelines } });
-  assert.equal(promptGuidelines.length, 7, 'tool discovery and cindy guidance must be added');
+  await runEvent('before_agent_start', { systemPromptOptions: { promptGuidelines } });
+  assert.equal(promptGuidelines.length, 7, 'all available tool guidance and cindy guidance must be added');
   assert.ok(promptGuidelines.some(rule => rule.includes('limit: 1')));
   assert.ok(promptGuidelines.some(rule => rule.includes('mcp__filesystem')));
   assert.ok(promptGuidelines.some(rule => rule.includes('NOT_RUN')));
   assert.ok(promptGuidelines.some(rule => rule.includes('skill-catalog.jsonl')));
-  events.get('before_agent_start')({ systemPromptOptions: { promptGuidelines } });
+  await runEvent('before_agent_start', { systemPromptOptions: { promptGuidelines } });
   assert.equal(promptGuidelines.length, 7, 'guidance injection must be idempotent');
-  events.get('before_agent_start')({});
+
+  // Guidance follows tool availability instead of advertising tools this session cannot call.
+  activeTools = ['read'];
+  const limitedGuidelines = [];
+  await runEvent('before_agent_start', { systemPromptOptions: { promptGuidelines: limitedGuidelines } });
+  assert.equal(limitedGuidelines.length, 3, 'only cindy guidance remains when no discovery tools are active');
+  assert.ok(!limitedGuidelines.some(rule => rule.includes('tool_search') || rule.includes('codemode')));
+
+  activeTools = ['codemode'];
+  const codemodeGuidelines = [];
+  await runEvent('before_agent_start', { systemPromptOptions: { promptGuidelines: codemodeGuidelines } });
+  assert.equal(codemodeGuidelines.length, 4, 'codemode guidance is injected when codemode is active');
+  assert.ok(codemodeGuidelines.some(rule => rule.includes('searchTools')));
+
+  await runEvent('before_agent_start', {});
   assert.equal(failures.length, 0, `extension logged init failures: ${failures.join(' | ')}`);
 
   console.log(`PASS: extension loads and registers ${commands.length} commands`);

@@ -5,9 +5,8 @@
  * unless the editor opts in with `embedWorkingStatus`; opting in makes the
  * placement the editor's problem. Starline takes that deal so the plain
  * `working` spinner can ride in the model pill: same glyph slot, same display
- * width, no extra row and no pill bar reflow. The plain spinner also carries the
- * run's elapsed time in the pill, which is the one thing the spinner alone does
- * not say — and keeps the total there once the run is over.
+ * width, no extra row and no pill bar reflow. The live elapsed time stays on the
+ * top editor border, next to the phase label, so the model pill never reflows.
  *
  * Everything that is not a plain spinner (retry, compaction, branch summary)
  * spells a sentence and carries an interrupt hint, which a pill cannot hold, so
@@ -22,7 +21,6 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { PolishedTuiConfig } from "./config";
 import { buildElapsedLabel } from "./format";
 import { safeThemeFg, type ThemeLike } from "./style";
-import type { TurnTiming } from "./turn-clock";
 
 /** Threshold (ms) after which waiting for model first-byte shows a congestion warning. */
 export const SLOW_MODEL_WAIT_MS = 30_000;
@@ -425,19 +423,6 @@ export function workingStatusForBorder(
 }
 
 /**
- * The model pill's icon slot while the agent works. The spinner takes the icon's
- * place at the icon's own display width, so the pill never resizes and the pill
- * bar never reflows. An icon-less pill gains the two cells the spinner needs; a
- * one-cell icon is swapped in place.
- */
-export function modelPillIcon(icon: string, frame: string | undefined): string {
-	if (!frame) return icon;
-	const frameWidth = visibleWidth(frame);
-	if (frameWidth === 0) return icon;
-	return `${frame}${" ".repeat(Math.max(0, visibleWidth(icon) - frameWidth))}`;
-}
-
-/**
  * The model pill's whole label: icon slot, model name, and the run's elapsed
  * time — ticking while the agent works, frozen at the total once the run ends.
  *
@@ -452,11 +437,7 @@ export function modelPillIcon(icon: string, frame: string | undefined): string {
  * says — a spinner there means live, the model's own icon means this is the last
  * run's total.
  */
-export function modelPillLabel(
-	icon: string,
-	label: string,
-	_options: { ascii?: boolean; timing?: TurnTiming } = {},
-): string {
+export function modelPillLabel(icon: string, label: string): string {
 	if (!label) return "";
 	return icon ? `${icon} ${label}` : label;
 }

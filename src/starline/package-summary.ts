@@ -155,7 +155,18 @@ export async function readPublishedPackage(name: string): Promise<PublishedPacka
  */
 const PUBLISHED_FRESH_MS = 10 * 60_000;
 const PUBLISHED_RETRY_MS = 30_000;
+/** Bound the directory cache: a long session visits many scratch directories. */
+const PUBLISHED_CACHE_MAX = 32;
 const publishedByCwd = new Map<string, { published: PublishedPackage; at: number }>();
+
+function rememberPublished(key: string, published: PublishedPackage): void {
+	publishedByCwd.set(key, { published, at: Date.now() });
+	while (publishedByCwd.size > PUBLISHED_CACHE_MAX) {
+		const oldest = publishedByCwd.keys().next().value;
+		if (oldest === undefined) break;
+		publishedByCwd.delete(oldest);
+	}
+}
 
 export async function readPublishedVersionForCwd(
 	cwd: string,
@@ -171,7 +182,7 @@ export async function readPublishedVersionForCwd(
 		return cached.published;
 	}
 	const published = await readPublishedPackage(root.name);
-	publishedByCwd.set(key, { published, at: Date.now() });
+	rememberPublished(key, published);
 	return published;
 }
 

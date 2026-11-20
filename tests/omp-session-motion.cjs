@@ -22,7 +22,7 @@ async function main() {
   try {
     const { anonymizeText, accumulateTurnUsage } = await jiti.import('../src/omp/session-tools.ts');
     const { initMotion } = await jiti.import('../src/omp/motion.ts');
-    const { suggestCommitMessage } = await jiti.import('../src/omp/git-workflow.ts');
+    const { suggestCommitMessage, classifyGitFailure } = await jiti.import('../src/omp/git-workflow.ts');
 
     const masked = anonymizeText(
       'key=sk-1234567890abcdef and same=sk-1234567890abcdef in C:\\Users\\Alice\\proj\\a.ts',
@@ -43,6 +43,16 @@ async function main() {
     assert.equal(stats.byModel['p1/m1'].outputTokens, 50);
 
     assert.equal(suggestCommitMessage(['tests/a.cjs']), 'test: update 1 test file(s)');
+
+    // Git failures are classified so the command can give timeout/cancel feedback.
+    assert.equal(classifyGitFailure({ name: 'AbortError' }), 'cancelled');
+    assert.equal(classifyGitFailure({ code: 'ABORT_ERR' }), 'cancelled');
+    assert.equal(classifyGitFailure({ killed: true }), 'timeout');
+    assert.equal(classifyGitFailure({ code: 'ETIMEDOUT' }), 'timeout');
+    assert.equal(classifyGitFailure(new Error('synthetic failure')), 'failed');
+    const controller = new AbortController();
+    controller.abort();
+    assert.equal(classifyGitFailure(new Error('ignored'), controller.signal), 'cancelled');
 
     const commands = new Map();
     let indicatorOpts = null;

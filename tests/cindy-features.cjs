@@ -96,24 +96,31 @@ async function main() {
 
     // 2b. Per-toolCallId ordering & attribution via initEvidenceTracker
     const handlers = new Map();
+    const addHandler = (name, fn) => {
+      if (!handlers.has(name)) handlers.set(name, []);
+      handlers.get(name).push(fn);
+    };
+    const runHandlers = async (name, event) => {
+      for (const fn of handlers.get(name) || []) await fn(event);
+    };
     const trackedLedger = initEvidenceTracker({
-      on: (name, fn) => handlers.set(name, fn),
+      on: addHandler,
       registerCommand: () => {},
     });
-    handlers.get('tool_call')({ toolName: 'bash', toolCallId: 'c1', input: { command: 'npm test' } });
-    handlers.get('tool_call')({ toolName: 'bash', toolCallId: 'c2', input: { command: 'ls /nonexistent' } });
-    handlers.get('tool_result')({ toolName: 'bash', toolCallId: 'c1', isError: false });
-    handlers.get('tool_result')({ toolName: 'bash', toolCallId: 'c2', isError: true });
-    handlers.get('tool_call')({ toolName: 'edit', toolCallId: 'c3', input: { path: 'src/a.ts' } });
-    handlers.get('tool_result')({ toolName: 'edit', toolCallId: 'c3', isError: false });
-    handlers.get('turn_end')({ toolResults: [] });
+    await runHandlers('tool_call', { toolName: 'bash', toolCallId: 'c1', input: { command: 'npm test' } });
+    await runHandlers('tool_call', { toolName: 'bash', toolCallId: 'c2', input: { command: 'ls /nonexistent' } });
+    await runHandlers('tool_result', { toolName: 'bash', toolCallId: 'c1', isError: false });
+    await runHandlers('tool_result', { toolName: 'bash', toolCallId: 'c2', isError: true });
+    await runHandlers('tool_call', { toolName: 'edit', toolCallId: 'c3', input: { path: 'src/a.ts' } });
+    await runHandlers('tool_result', { toolName: 'edit', toolCallId: 'c3', isError: false });
+    await runHandlers('turn_end', { toolResults: [] });
     assert.ok(trackedLedger.formatReport().includes('[STALE] npm test'), 'edit after bash PASS in same turn must mark STALE');
 
     // Blocked edit (no tool_result, no matched entry in turn_end) must NOT mark PASS as STALE
-    handlers.get('tool_call')({ toolName: 'bash', toolCallId: 'c4', input: { command: 'node tests/run.cjs' } });
-    handlers.get('tool_result')({ toolName: 'bash', toolCallId: 'c4', isError: false });
-    handlers.get('tool_call')({ toolName: 'edit', toolCallId: 'c5', input: { path: 'src/blocked.ts' } });
-    handlers.get('turn_end')({ toolResults: [{ toolCallId: 'c4', isError: false }] });
+    await runHandlers('tool_call', { toolName: 'bash', toolCallId: 'c4', input: { command: 'node tests/run.cjs' } });
+    await runHandlers('tool_result', { toolName: 'bash', toolCallId: 'c4', isError: false });
+    await runHandlers('tool_call', { toolName: 'edit', toolCallId: 'c5', input: { path: 'src/blocked.ts' } });
+    await runHandlers('turn_end', { toolResults: [{ toolCallId: 'c4', isError: false }] });
     assert.ok(trackedLedger.formatReport().includes('[PASS] node tests/run.cjs'), 'blocked edit must not invalidate PASS');
 
     // 3. Theme & contrast validator

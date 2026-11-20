@@ -83,7 +83,6 @@ import {
 import { contextPercentAfter, setTpsHistory, TPS_ENTRY_TYPE, TpsHistory } from "./tps-history";
 import { resetTpsTier } from "./tps-tier";
 import { installTranscriptJump } from "./transcript-jump";
-import { TurnClock } from "./turn-clock";
 import { PolishedEditor, WrappedPolishedEditor } from "./ui";
 import { defaultRunPhaseTracker, setWorkingIndicator } from "./working-indicator";
 
@@ -192,7 +191,6 @@ export default function (pi: ExtensionAPI) {
 	// model.
 	const tpsHistory = new TpsHistory((point) => pi.appendEntry(TPS_ENTRY_TYPE, point));
 	setTpsHistory(tpsHistory);
-	const turnClock = new TurnClock();
 	const getActiveTheme = () => activeTheme;
 	const getCurrentConfig = () => currentConfig;
 	/**
@@ -585,7 +583,6 @@ export default function (pi: ExtensionAPI) {
 			},
 			getLiveContext: () => liveContext.get(),
 			getLiveTps: () => liveTps.value(),
-			getTurnTiming: () => turnClock.timing(),
 			getThinkingLevel,
 		});
 		footerInstalled = true;
@@ -727,7 +724,6 @@ export default function (pi: ExtensionAPI) {
 		sessionLifecycle.start();
 		liveContext.clear();
 		liveTps.clear();
-		turnClock.clear();
 		defaultRunPhaseTracker.clear();
 		// A resumed session carries its earlier points in the transcript; the pill
 		// starts from the last of them instead of an empty segment.
@@ -804,7 +800,6 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_shutdown", async (_event, ctx) => {
 		liveContext.clear();
 		liveTps.clear();
-		turnClock.clear();
 		defaultRunPhaseTracker.clear();
 		cleanupUi(ctx);
 	});
@@ -818,7 +813,6 @@ export default function (pi: ExtensionAPI) {
 		liveContext.clear();
 		// The window resets per run; the value it already measured stays on the pill.
 		liveTps.beginTurn();
-		turnClock.begin();
 		defaultRunPhaseTracker.beginRun();
 		syncInteractiveState(event, ctx);
 	});
@@ -828,7 +822,6 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("agent_end", (event, ctx) => {
 		liveContext.clear();
-		turnClock.end();
 		defaultRunPhaseTracker.clear();
 		syncInteractiveAndProjectState(event, ctx);
 	});

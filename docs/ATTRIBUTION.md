@@ -15,6 +15,7 @@ This repository inlines two Pi extensions in source form and adds a Red Panda br
   - **pi-starline** (`0.12.0`): MIT License (`Copyright (c) 2025-2026 Luka`, `Copyright (c) 2026 Andy`), repository `https://github.com/Andy8647/pi-starline`.
   - **pi-tidy** (`0.9.5`): MIT License (`Copyright (c) 2026 Andy8647`), repository `https://github.com/Andy8647/pi-tidy`.
   - **oh-my-pi** (`@oh-my-pi/pi-coding-agent`, referencing `v18.22.0`): MIT License (Author: Stencil Labs, Inc.), repository `https://github.com/can1357/oh-my-pi`.
+  - **hermes-agent**: MIT License (`Copyright (c) 2025 Nous Research`), repository `https://github.com/NousResearch/hermes-agent`; the MIT text is reproduced from the local upstream `LICENSE`.
 
 ## Fonts
 

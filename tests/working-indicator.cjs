@@ -167,11 +167,11 @@ const jiti = createJiti(__filename, {
     renderSpinnerInBorder: () => '⠋',
   });
   assert.equal(
-    wi.modelPillLabel('🤖', 'agy-cli/gemini-4-hydrogen', { timing: { running: 3000 } }),
+    wi.modelPillLabel('🤖', 'agy-cli/gemini-4-hydrogen'),
     '🤖 agy-cli/gemini-4-hydrogen',
   );
   assert.equal(
-    wi.modelPillLabel('', 'agy-cli/gemini-4-hydrogen', { timing: { last: 12000 } }),
+    wi.modelPillLabel('', 'agy-cli/gemini-4-hydrogen'),
     'agy-cli/gemini-4-hydrogen',
   );
   wi.setWorkingIndicator(undefined);
