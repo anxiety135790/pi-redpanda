@@ -83,6 +83,33 @@ function blocked(reason: string): { block: true; reason: string } {
 	return { block: true, reason };
 }
 
+export type ApprovalOverride =
+	| { kind: "absent" }
+	| { kind: "valid"; mode: ApprovalMode; raw: string }
+	| { kind: "invalid"; display: string };
+
+/**
+ * Interpret the registered `--approval-mode` flag exactly as Pi 1.5.2 stores it:
+ * a bare `--approval-mode` becomes boolean `true`, `--approval-mode=` becomes an
+ * empty string, and a value is a string. Every supplied value must be a valid
+ * mode; nothing is silently normalized to the configured (possibly yolo) mode.
+ */
+export function parseApprovalOverride(flagValue: unknown): ApprovalOverride {
+	if (flagValue === undefined) return { kind: "absent" };
+	if (typeof flagValue === "boolean") {
+		return { kind: "invalid", display: flagValue ? "(missing value)" : "false" };
+	}
+	if (typeof flagValue !== "string") {
+		return { kind: "invalid", display: JSON.stringify(flagValue) ?? String(flagValue) };
+	}
+	const raw = flagValue.trim();
+	if (!raw) return { kind: "invalid", display: "(blank)" };
+	const lowered = raw.toLowerCase();
+	return isApprovalMode(lowered)
+		? { kind: "valid", mode: lowered, raw }
+		: { kind: "invalid", display: raw };
+}
+
 export function initApprovalGuard(pi: ExtensionAPI) {
 	if (typeof pi.registerFlag === "function") {
 		pi.registerFlag("approval-mode", {
@@ -98,15 +125,16 @@ export function initApprovalGuard(pi: ExtensionAPI) {
 	let invalidFlagReported = false;
 
 	const getEffectiveMode = (): ApprovalModeResolution & { invalidFlag?: string } => {
-		const flag = typeof pi.getFlag === "function" ? pi.getFlag("approval-mode") : undefined;
-		if (typeof flag === "string" && flag.trim()) {
-			const raw = flag.trim();
-			const lowered = raw.toLowerCase();
-			if (isApprovalMode(lowered)) {
-				return { mode: lowered, source: "explicit", rawMode: raw };
-			}
-			// Reject the override rather than normalizing an unknown value to yolo.
-			return { ...resolveApprovalMode(), invalidFlag: raw };
+		const override = parseApprovalOverride(
+			typeof pi.getFlag === "function" ? pi.getFlag("approval-mode") : undefined,
+		);
+		if (override.kind === "valid") {
+			return { mode: override.mode, source: "explicit", rawMode: override.raw };
+		}
+		if (override.kind === "invalid") {
+			// Fail closed. The supplied override is never replaced by the config
+			// mode (which may be yolo); the caller blocks every tool call instead.
+			return { mode: "always-ask", source: "explicit", rawMode: override.display, invalidFlag: override.display };
 		}
 		return resolveApprovalMode();
 	};
@@ -123,11 +151,17 @@ export function initApprovalGuard(pi: ExtensionAPI) {
 
 	pi.on("tool_call", async (event, ctx) => {
 		const resolved = getEffectiveMode();
-		if (resolved.invalidFlag && !invalidFlagReported) {
-			invalidFlagReported = true;
-			ctx.ui?.notify?.(
-				`⚠️ Ignoring invalid --approval-mode value "${resolved.invalidFlag}". Using ${resolved.mode} from config.`,
-				"warning",
+		if (resolved.invalidFlag !== undefined) {
+			if (!invalidFlagReported) {
+				invalidFlagReported = true;
+				ctx.ui?.notify?.(
+					`⚠️ Invalid --approval-mode value ${resolved.invalidFlag}; every tool call is blocked until it is fixed.`,
+					"warning",
+				);
+			}
+			return blocked(
+				`Invalid --approval-mode override ${resolved.invalidFlag}; tool calls are blocked. ` +
+					"Use one of yolo|write|always-ask|always-ask-cached.",
 			);
 		}
 		const mode = resolved.mode;
@@ -185,12 +219,16 @@ export function initApprovalGuard(pi: ExtensionAPI) {
 						: resolved.source === "corrupt"
 							? `corrupt config, failing closed (${resolved.error ?? "invalid approval config"})`
 							: "unconfigured (default)";
+				const overrideLine =
+					resolved.invalidFlag !== undefined
+						? `\nOverride: invalid --approval-mode ${resolved.invalidFlag} (all tool calls blocked)`
+						: "";
 				ctx.ui.notify(
 					`🛡️ Current tool approval mode: ${resolved.mode}\n` +
-						`Config: ${sourceLine}\n` +
+						`Config: ${sourceLine}${overrideLine}\n` +
 						`Cached read-only signatures: ${sessionApprovedSignatures.size}\n\n` +
 						modeHelp,
-					resolved.source === "corrupt" ? "warning" : "info",
+					resolved.source === "corrupt" || resolved.invalidFlag !== undefined ? "warning" : "info",
 				);
 				return;
 			}

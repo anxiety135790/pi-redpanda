@@ -73,34 +73,47 @@ export interface ApplyResilienceResult {
 	changes: string[];
 	settings?: JsonRecord;
 	backupPath?: string;
+	wrote: boolean;
 	error?: string;
 }
 
 /**
- * Read, merge, back up and atomically write the retry policy. A failed backup
- * aborts before the atomic rename, so the original file stays untouched.
+ * Read, merge and optionally write only the managed retry fields. A failed
+ * backup aborts before the atomic rename, so the original file stays untouched.
+ * `dryRun` performs the full plan (including change detection) without writing
+ * or refreshing a backup.
  */
-export function applyResilienceSettings(settingsPath = getDefaultSettingsPath()): ApplyResilienceResult {
+export function applyResilienceSettings(
+	settingsPath = getDefaultSettingsPath(),
+	options: { dryRun?: boolean } = {},
+): ApplyResilienceResult {
 	const read = readJsonRecord(settingsPath);
-	if (read.error) return { changed: false, changes: [], error: `Failed to read ${settingsPath}: ${read.error}` };
+	if (read.error) {
+		return { changed: false, changes: [], wrote: false, error: `Failed to read ${settingsPath}: ${read.error}` };
+	}
 
 	const nextRetry = mergeManagedRetrySettings(read.record.retry);
 	const changes = describeRetryChanges(read.record.retry, nextRetry);
 	const nextSettings: JsonRecord = { ...read.record, retry: nextRetry };
+	const backupPath = read.exists ? `${settingsPath}${RESILIENCE_BACKUP_SUFFIX}` : undefined;
 	if (changes.length === 0) {
-		return { changed: false, changes: [], settings: nextSettings };
+		return { changed: false, changes: [], settings: nextSettings, wrote: false };
+	}
+	if (options.dryRun) {
+		return { changed: true, changes, settings: nextSettings, backupPath, wrote: false };
 	}
 	try {
 		writeJsonRecord(settingsPath, nextSettings, { backupSuffix: RESILIENCE_BACKUP_SUFFIX });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
-		return { changed: false, changes, error: `Failed to write settings: ${message}` };
+		return { changed: false, changes, wrote: false, error: `Failed to write settings: ${message}` };
 	}
 	return {
 		changed: true,
 		changes,
 		settings: nextSettings,
-		backupPath: `${settingsPath}${RESILIENCE_BACKUP_SUFFIX}`,
+		backupPath,
+		wrote: true,
 	};
 }
 
@@ -128,14 +141,16 @@ function formatModelHealthLine(
 export function initResilience(pi: ExtensionAPI) {
 	pi.registerCommand("resilience", {
 		description:
-			"Inspect network retry resilience and default model health (/resilience apply to write retry policy and fix prefix; /resilience fix-model to fix default model and stale cache)",
+			"Inspect network retry resilience and default model health (/resilience apply [--dry-run] [--yes] to merge managed retry fields; /resilience fix-model to fix the default model and stale cache)",
 		handler: async (args, ctx) => {
 			const settingsPath = getDefaultSettingsPath();
 			const storePath = getDefaultModelsStorePath();
 			const settingsRead = readJsonRecord(settingsPath);
-			const arg = (typeof args === "string" ? args : "").trim().toLowerCase();
+			const rawArgs = (typeof args === "string" ? args : "").trim().toLowerCase();
+			const tokens = rawArgs ? rawArgs.split(/\s+/) : [];
+			const sub = tokens[0] ?? "";
 
-			if (arg === "fix-model" || arg === "fixmodel" || arg === "model") {
+			if (sub === "fix-model" || sub === "fixmodel" || sub === "model") {
 				const result = fixDefaultModelSetting(ctx, { settingsPath, modelsStorePath: storePath });
 				ctx.ui.notify(
 					result.ok ? `🔧 ${result.message}` : `❌ ${result.message}`,
@@ -144,17 +159,22 @@ export function initResilience(pi: ExtensionAPI) {
 				return;
 			}
 
-			if (arg === "apply" || arg === "fix" || arg === "enable") {
+			if (sub === "apply" || sub === "fix" || sub === "enable") {
+				const dryRun = tokens.includes("--dry-run") || tokens.includes("dry-run") || tokens.includes("plan");
+				const assumeYes = tokens.includes("--yes") || tokens.includes("-y");
 				if (settingsRead.error) {
 					ctx.ui.notify(`❌ Failed to read ${settingsPath}: ${settingsRead.error}`, "error");
 					return;
 				}
-				const applied = applyResilienceSettings(settingsPath);
-				if (applied.error) {
-					ctx.ui.notify(`❌ ${applied.error}`, "error");
+
+				// Boundary: /resilience apply owns only the managed retry fields.
+				// Default-model repair remains a separate explicit fix-model command.
+				const preview = applyResilienceSettings(settingsPath, { dryRun: true });
+				if (preview.error) {
+					ctx.ui.notify(`❌ ${preview.error}`, "error");
 					return;
 				}
-				if (!applied.changed) {
+				if (!preview.changed) {
 					ctx.ui.notify(
 						`🛡️ Resilience policy already up to date (maxRetries: ${MANAGED_RETRY_DEFAULTS.maxRetries}, baseDelayMs: ${MANAGED_RETRY_DEFAULTS.baseDelayMs}, provider.maxRetries: ${MANAGED_RETRY_DEFAULTS.provider.maxRetries}); no file changed.`,
 						"info",
@@ -162,20 +182,45 @@ export function initResilience(pi: ExtensionAPI) {
 					return;
 				}
 
-				let modelNote = "";
-				const diagnosis = diagnoseDefaultModel(
-					applied.settings ?? {},
-					ctx.modelRegistry as ModelRegistryLike | undefined,
-				);
-				if (diagnosis.status === "prefixed" || diagnosis.status === "missing" || diagnosis.status === "no-auth") {
-					// Reuse the same implementation /resilience fix-model runs.
-					const fixed = fixDefaultModelSetting(ctx, { settingsPath, modelsStorePath: storePath });
-					modelNote = `\n- Default model fix-model: ${fixed.message}`;
+				const previewLines = [
+					`🛡️ Retry policy changes proposed:\n- ${preview.changes.join("\n- ")}`,
+					preview.backupPath ? `- Backup before write: ${preview.backupPath}` : "- No existing settings file; a new file will be created.",
+				];
+				if (dryRun) {
+					ctx.ui.notify(`${previewLines.join("\n")}\n(Dry run: no files changed.)`, "info");
+					return;
+				}
+
+				if (ctx.hasUI && typeof ctx.ui.confirm === "function") {
+					const ok = await ctx.ui.confirm(
+						"Apply Resilience Retry Policy",
+						`${previewLines.join("\n")}\n\nWrite these managed retry fields and refresh the backup?`,
+					);
+					if (!ok) {
+						ctx.ui.notify("Resilience apply cancelled; settings were not changed.", "info");
+						return;
+					}
+				} else if (!assumeYes) {
+					ctx.ui.notify(
+						`⚠️ No confirmation dialog is available. Re-run /resilience apply --yes to write, or /resilience apply --dry-run to preview only. No files changed.`,
+						"warning",
+					);
+					return;
+				}
+
+				const applied = applyResilienceSettings(settingsPath);
+				if (applied.error) {
+					ctx.ui.notify(`❌ ${applied.error}`, "error");
+					return;
+				}
+				if (!applied.changed) {
+					ctx.ui.notify("🛡️ Resilience policy became up to date before the write; no file changed.", "info");
+					return;
 				}
 
 				ctx.ui.notify(
-					`🛡️ Applied resilience retry policy:\n- ${applied.changes.join("\n- ")}\n` +
-						`- Backup: ${applied.backupPath}${modelNote}`,
+					`🛡️ Applied resilience retry policy:\n- ${applied.changes.join("\n- ")}` +
+						(applied.backupPath ? `\n- Fresh backup: ${applied.backupPath}` : "\n- Created a new settings file."),
 					"info",
 				);
 				return;
@@ -207,7 +252,7 @@ export function initResilience(pi: ExtensionAPI) {
 			}
 			lines.push(
 				"",
-				"Available actions: /resilience apply (show changes, merge managed retry fields, back up, atomically write, then fix an invalid default model) | /resilience fix-model (sync default model and clean stale cache)",
+				"Available actions: /resilience apply (preview managed retry changes, confirm, refresh the backup, atomically write; --dry-run to preview; --yes when no dialog) | /resilience fix-model (sync default model and clean stale cache)",
 			);
 
 			ctx.ui.notify(lines.join("\n"), "info");

@@ -21,8 +21,8 @@ async function main() {
 
   try {
     const { initGuardrails, parseDurationSeconds } = await jiti.import('../src/omp/guardrails.ts');
-    const { initApprovalGuard } = await jiti.import('../src/omp/approval.ts');
-    const { resolveApprovalMode, readOmpConfig, getOmpConfigPath } = await jiti.import('../src/omp/config.ts');
+    const { initApprovalGuard, parseApprovalOverride } = await jiti.import('../src/omp/approval.ts');
+    const { resolveApprovalMode, readOmpConfig, getOmpConfigPath, updateOmpConfig } = await jiti.import('../src/omp/config.ts');
 
     assert.equal(parseDurationSeconds('10m'), 600);
     assert.equal(parseDurationSeconds('1h'), 3600);
@@ -50,6 +50,35 @@ async function main() {
     assert.equal(resolveApprovalMode().source, 'corrupt');
     assert.equal(resolveApprovalMode().mode, 'always-ask', 'corrupt JSON must fail closed');
     assert.equal(readOmpConfig().approval.mode, 'always-ask');
+    fs.rmSync(configPath, { force: true });
+
+    // Pi 1.5.2 stores a bare `--approval-mode` as boolean true, and
+    // `--approval-mode=` as an empty string; both are invalid supplied values.
+    assert.deepEqual(parseApprovalOverride(undefined), { kind: 'absent' });
+    assert.deepEqual(parseApprovalOverride('always-ask'), { kind: 'valid', mode: 'always-ask', raw: 'always-ask' });
+    assert.equal(parseApprovalOverride(true).kind, 'invalid');
+    assert.ok(parseApprovalOverride(true).display.includes('missing value'));
+    assert.equal(parseApprovalOverride('').kind, 'invalid');
+    assert.equal(parseApprovalOverride('   ').kind, 'invalid');
+    assert.equal(parseApprovalOverride('banana').kind, 'invalid');
+
+    // Shared read/write must never turn a damaged approval config into yolo.
+    for (const damaged of [
+      { approval: { mode: 'banana' } },
+      { approval: 'broken' },
+      { approval: null },
+      { approval: { mode: 42 } },
+    ]) {
+      writeConfig(damaged);
+      const next = updateOmpConfig(cur => ({ ...cur, motion: 'full' }));
+      assert.equal(next.approval.mode, 'always-ask', `damaged approval must not merge as yolo: ${JSON.stringify(damaged)}`);
+      const persisted = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      assert.equal(persisted.approval.mode, 'always-ask', 'rewritten damaged config must stay fail-closed');
+    }
+    fs.writeFileSync(configPath, '{ bad json', 'utf8');
+    const repaired = updateOmpConfig(cur => ({ ...cur, motion: 'full' }));
+    assert.equal(repaired.approval.mode, 'always-ask', 'corrupt JSON must never materialize yolo');
+    assert.equal(JSON.parse(fs.readFileSync(configPath, 'utf8')).approval.mode, 'always-ask');
     fs.rmSync(configPath, { force: true });
 
     // --- Fake extension host ---
@@ -187,13 +216,34 @@ async function main() {
     assert.equal(confirmCalls, 1, 'RPC must use the normal confirmation dialog');
     assert.ok(rpcDenied && rpcDenied.block, 'RPC denial must block the call');
 
-    // --- Invalid --approval-mode override is rejected, not treated as yolo ---
-    writeConfig({ approval: { mode: 'always-ask' } });
+    // --- Invalid --approval-mode override blocks every call, not merely warns ---
+    writeConfig({ approval: { mode: 'yolo' } });
     flagValue = 'banana';
     resetConfirm(true);
-    await callTool('read', { path: 'a.txt' });
-    assert.equal(confirmCalls, 1, 'invalid flag must fall back to the configured always-ask mode');
-    assert.ok(notifications.some(n => n.msg.includes('Ignoring invalid --approval-mode')), 'invalid flag must be reported');
+    const invalidBlock = await callTool('read', { path: 'a.txt' });
+    assert.ok(invalidBlock && invalidBlock.block, 'invalid flag must block even a read under a yolo config');
+    assert.ok(invalidBlock.reason.includes('banana'), 'blocked result must name the invalid value');
+    assert.equal(confirmCalls, 0, 'invalid flag must not fall through to a confirmation or to yolo');
+    assert.ok(notifications.some(n => n.msg.includes('Invalid --approval-mode value')), 'invalid flag must be reported');
+    assert.ok(notifications.some(n => n.msg.includes('blocked')), 'report must say calls are blocked');
+
+    // Blank and bare (boolean true) overrides are invalid supplied values too.
+    flagValue = '   ';
+    const blankBlock = await callTool('bash', { command: 'git status' });
+    assert.ok(blankBlock && blankBlock.block, 'blank --approval-mode must block');
+    assert.ok(blankBlock.reason.includes('(blank)'), 'blank override must be identified as blank');
+    flagValue = true;
+    const bareBlock = await callTool('read', { path: 'a.txt' });
+    assert.ok(bareBlock && bareBlock.block, 'bare --approval-mode (boolean true) must block');
+    assert.ok(bareBlock.reason.includes('(missing value)'), 'bare override must be identified as missing its value');
+    assert.equal(confirmCalls, 0, 'invalid overrides must never prompt or run');
+
+    notifications.length = 0;
+    flagValue = 'banana';
+    await approvalCmd.handler('', ctx);
+    assert.ok(notifications.some(n => n.msg.includes('invalid --approval-mode banana')), 'status must name the invalid override');
+    assert.ok(!notifications.some(n => n.msg.includes('undefined')), 'status must not show undefined for an invalid override');
+
     flagValue = 'write';
     resetConfirm(true);
     await callTool('read', { path: 'a.txt' });

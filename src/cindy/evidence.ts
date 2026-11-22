@@ -59,18 +59,27 @@ export async function probeGitSnapshot(
 	return { gitHead: gitHead || undefined, dirty: (statusOut ?? "").length > 0 };
 }
 
+export type GitSnapshotProbe = (
+	cwd: string,
+) => Promise<{ gitHead?: string; dirty?: boolean }>;
+
 export class EvidenceLedger {
 	private records = new Map<string, EvidenceRecord>();
 	private editedFiles = new Set<string>();
 	private generation = 0;
 	private probeSeq = 0;
+	private resetEpoch = 0;
 	private lastProbeByCommand = new Map<string, number>();
+
+	/** `probe` is injectable so reset/ordering behavior is deterministic in tests. */
+	constructor(private readonly probe: GitSnapshotProbe = probeGitSnapshot) {}
 
 	reset(): void {
 		this.records.clear();
 		this.editedFiles.clear();
 		this.generation = 0;
 		this.probeSeq = 0;
+		this.resetEpoch += 1;
 		this.lastProbeByCommand.clear();
 	}
 
@@ -109,9 +118,11 @@ export class EvidenceLedger {
 	}
 
 	/**
-	 * Async probe with two guards: an edit during the probe turns a PASS into
-	 * STALE, and an older probe finishing after a newer one cannot overwrite the
-	 * newer record for the same command.
+	 * Async probe with three guards: an edit during the probe turns a PASS into
+	 * STALE, an older probe finishing after a newer one cannot overwrite the
+	 * newer record for the same command, and a probe that started before a reset
+	 * is discarded instead of populating the new ledger. A non-zero exit is
+	 * treated as dirty when the git snapshot could not be read.
 	 */
 	async recordProbedCheck(
 		command: string,
@@ -122,15 +133,18 @@ export class EvidenceLedger {
 		if (!normalized) return;
 		const seq = ++this.probeSeq;
 		const generation = this.generation;
-		const snapshot = await probeGitSnapshot(cwd);
+		const epoch = this.resetEpoch;
+		const snapshot = await this.probe(cwd);
+		if (epoch !== this.resetEpoch) return;
 		const last = this.lastProbeByCommand.get(normalized) ?? 0;
 		if (seq < last) return;
 		this.lastProbeByCommand.set(normalized, seq);
 		const becameStale = generation !== this.generation && status === "PASS";
+		const dirty = snapshot.dirty ?? (status === "FAIL" ? true : undefined);
 		this.recordCheck(
 			normalized,
 			becameStale ? "STALE" : status,
-			snapshot,
+			{ ...snapshot, dirty },
 			becameStale ? "Workspace changed while the git status probe was running" : undefined,
 		);
 	}
@@ -153,7 +167,11 @@ export class EvidenceLedger {
 
 		const lines = ["📋 Delivery Evidence Ledger"];
 		for (const rec of all) {
-			const headTag = rec.gitHead ? ` @${rec.gitHead}${rec.dirty ? "+dirty" : ""}` : "";
+			const headTag = rec.gitHead
+				? ` @${rec.gitHead}${rec.dirty ? "+dirty" : ""}`
+				: rec.dirty
+					? " @unknown+dirty"
+					: "";
 			const reason = rec.staleReason ? ` — ${rec.staleReason}` : "";
 			lines.push(`- [${rec.status}] ${rec.command}${headTag}${reason}`);
 		}
@@ -164,8 +182,7 @@ export class EvidenceLedger {
 	}
 }
 
-export function initEvidenceTracker(pi: ExtensionAPI): EvidenceLedger {
-	const ledger = new EvidenceLedger();
+export function initEvidenceTracker(pi: ExtensionAPI, ledger = new EvidenceLedger()): EvidenceLedger {
 	const pendingById = new Map<string, string>();
 	const pendingEditsById = new Map<string, string | undefined>();
 	let seq = 0;
@@ -197,12 +214,13 @@ export function initEvidenceTracker(pi: ExtensionAPI): EvidenceLedger {
 		}
 	});
 
-	pi.on("tool_result", async (event) => {
+	pi.on("tool_result", async (event, ctx) => {
 		const callId =
 			typeof (event as { toolCallId?: unknown }).toolCallId === "string"
 				? (event as { toolCallId: string }).toolCallId
 				: undefined;
 		const isError = Boolean((event as { isError?: boolean }).isError);
+		const probeCwd = ctx?.cwd || process.cwd();
 
 		if (callId && pendingEditsById.has(callId)) {
 			const filePath = pendingEditsById.get(callId);
@@ -216,11 +234,12 @@ export function initEvidenceTracker(pi: ExtensionAPI): EvidenceLedger {
 		if (callId && pendingById.has(callId)) {
 			const cmd = pendingById.get(callId)!;
 			pendingById.delete(callId);
-			await ledger.recordProbedCheck(cmd, isError ? "FAIL" : "PASS");
+			await ledger.recordProbedCheck(cmd, isError ? "FAIL" : "PASS", probeCwd);
 		}
 	});
 
-	pi.on("turn_end", async (event) => {
+	pi.on("turn_end", async (event, ctx) => {
+		const probeCwd = ctx?.cwd || process.cwd();
 		// Fallback for environments/mocks that emit turn_end without tool_result.
 		if (pendingEditsById.size > 0) {
 			const results = Array.isArray(event.toolResults) ? event.toolResults : [];
@@ -242,12 +261,12 @@ export function initEvidenceTracker(pi: ExtensionAPI): EvidenceLedger {
 				(r) => (r as { toolCallId?: unknown }).toolCallId === callId,
 			) as { isError?: boolean } | undefined;
 			if (matched) {
-				await ledger.recordProbedCheck(cmd, matched.isError ? "FAIL" : "PASS");
+				await ledger.recordProbedCheck(cmd, matched.isError ? "FAIL" : "PASS", probeCwd);
 			} else if (results.length === 0) {
-				await ledger.recordProbedCheck(cmd, "UNKNOWN");
+				await ledger.recordProbedCheck(cmd, "UNKNOWN", probeCwd);
 			} else {
 				// Tool call never produced a matching result (e.g. blocked before execution).
-				await ledger.recordProbedCheck(cmd, "NOT_RUN");
+				await ledger.recordProbedCheck(cmd, "NOT_RUN", probeCwd);
 			}
 		}
 		pendingById.clear();

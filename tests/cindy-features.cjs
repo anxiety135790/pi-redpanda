@@ -100,8 +100,8 @@ async function main() {
       if (!handlers.has(name)) handlers.set(name, []);
       handlers.get(name).push(fn);
     };
-    const runHandlers = async (name, event) => {
-      for (const fn of handlers.get(name) || []) await fn(event);
+    const runHandlers = async (name, event, ctx) => {
+      for (const fn of handlers.get(name) || []) await fn(event, ctx);
     };
     const trackedLedger = initEvidenceTracker({
       on: addHandler,
@@ -122,6 +122,57 @@ async function main() {
     await runHandlers('tool_call', { toolName: 'edit', toolCallId: 'c5', input: { path: 'src/blocked.ts' } });
     await runHandlers('turn_end', { toolResults: [{ toolCallId: 'c4', isError: false }] });
     assert.ok(trackedLedger.formatReport().includes('[PASS] node tests/run.cjs'), 'blocked edit must not invalidate PASS');
+
+    // 2c. A reset epoch discards probes that were already in flight.
+    const probeCalls = [];
+    let releaseProbe;
+    const slowLedger = new EvidenceLedger(
+      cwd =>
+        new Promise(resolve => {
+          probeCalls.push(cwd);
+          releaseProbe = resolve;
+        }),
+    );
+    const inFlight = slowLedger.recordProbedCheck('npm run check', 'PASS', '/synthetic/old-cwd');
+    assert.deepEqual(probeCalls, ['/synthetic/old-cwd'], 'the probe must receive the supplied cwd');
+    slowLedger.reset();
+    releaseProbe({ gitHead: 'old-head', dirty: false });
+    await inFlight;
+    assert.deepEqual(slowLedger.getRecords(), [], 'a pre-reset probe must not populate the new ledger');
+    assert.ok(slowLedger.formatReport().includes('NOT_RUN'));
+
+    // 2d. A failed probe is unknown dirty, not clean, and visible in the report.
+    const failedProbeLedger = new EvidenceLedger(async () => ({}));
+    await failedProbeLedger.recordProbedCheck('npm test', 'FAIL', '/synthetic/cwd');
+    const failedRecord = failedProbeLedger.getRecords()[0];
+    assert.equal(failedRecord.status, 'FAIL');
+    assert.equal(failedRecord.dirty, true, 'a failed check without a git snapshot is unknown dirty');
+    assert.ok(failedProbeLedger.formatReport().includes('@unknown+dirty'));
+
+    // 2e. Tool-result probes are given the handler context cwd.
+    const seenProbeCwds = [];
+    const cwdLedger = new EvidenceLedger(async cwd => {
+      seenProbeCwds.push(cwd);
+      return { gitHead: 'abc1234', dirty: false };
+    });
+    const cwdHandlers = new Map();
+    const cwdTracker = initEvidenceTracker(
+      {
+        on: (name, fn) => {
+          if (!cwdHandlers.has(name)) cwdHandlers.set(name, []);
+          cwdHandlers.get(name).push(fn);
+        },
+        registerCommand: () => {},
+      },
+      cwdLedger,
+    );
+    const runCwdHandlers = async (name, event, ctx) => {
+      for (const fn of cwdHandlers.get(name) || []) await fn(event, ctx);
+    };
+    await runCwdHandlers('tool_call', { toolName: 'bash', toolCallId: 'c9', input: { command: 'npm test' } });
+    await runCwdHandlers('tool_result', { toolName: 'bash', toolCallId: 'c9', isError: false }, { cwd: '/synthetic/context-cwd' });
+    assert.deepEqual(seenProbeCwds, ['/synthetic/context-cwd'], 'evidence probes must use ctx.cwd');
+    assert.ok(cwdTracker.formatReport().includes('[PASS] npm test @abc1234'));
 
     // 3. Theme & contrast validator
     assert.deepEqual(parseHexRgb('#fff'), [255, 255, 255]);

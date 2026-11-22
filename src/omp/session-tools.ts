@@ -26,6 +26,8 @@ const SECRET_PATTERNS: Array<[RegExp, string]> = [
 	[/\b(sk_live_[A-Za-z0-9]{12,})\b/g, "SECRET_STRIPE"],
 	[/\b(AIza[0-9A-Za-z_-]{16,})\b/g, "SECRET_GOOGLE"],
 	[/\b(ghp_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})\b/g, "SECRET_GITHUB"],
+	[/\b(glpat-[A-Za-z0-9_-]{20,})\b/g, "SECRET_GITLAB"],
+	[/\b(npm_[A-Za-z0-9]{36})\b/g, "SECRET_NPM"],
 	[/\b(xox[baprs]-[A-Za-z0-9-]{10,})\b/g, "SECRET_SLACK"],
 	[/\b(AKIA[0-9A-Z]{16})\b/g, "SECRET_AWS"],
 	[/\b(eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})\b/g, "SECRET_JWT"],
@@ -78,38 +80,91 @@ export function anonymizeText(
 const SENSITIVE_KEY_RE =
 	/(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|token|password|passwd|pwd|authorization|credential|cookie|private[_-]?key|session[_-]?key)/i;
 
-/** Redact a parsed value field-by-field instead of treating JSON as flat text. */
+interface RedactContext {
+	keyCounter: number;
+}
+
+function structuredKey(key: string, options: { homeDir?: string; cwd?: string } | undefined, ctx: RedactContext): string {
+	const sanitized = anonymizeText(key, options);
+	return sanitized === key ? key : `<REDACTED_KEY_${++ctx.keyCounter}>`;
+}
+
+function redactValue(
+	value: unknown,
+	options: { homeDir?: string; cwd?: string } | undefined,
+	ctx: RedactContext,
+): unknown {
+	if (typeof value === "string") return anonymizeText(value, options);
+	if (Array.isArray(value)) return value.map((item) => redactValue(item, options, ctx));
+	if (!value || typeof value !== "object") return value;
+	const out: Record<string, unknown> = {};
+	for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+		const safeKey = structuredKey(key, options, ctx);
+		if (SENSITIVE_KEY_RE.test(key) && child !== undefined && child !== null && child !== "") {
+			// Use the already-sanitized key: a credential-looking key must not leak
+			// into the placeholder that replaces its value.
+			const label = /^<REDACTED_KEY_\d+>$/i.test(safeKey)
+				? "KEY"
+				: safeKey.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+			out[safeKey] = `<REDACTED_${label}>`;
+		} else {
+			out[safeKey] = redactValue(child, options, ctx);
+		}
+	}
+	return out;
+}
+
+/** Redact a parsed value field-by-field without mutating or flattening it. */
 export function redactStructured(
 	value: unknown,
 	options?: { homeDir?: string; cwd?: string },
 ): unknown {
-	if (typeof value === "string") return anonymizeText(value, options);
-	if (Array.isArray(value)) return value.map((item) => redactStructured(item, options));
-	if (!value || typeof value !== "object") return value;
-	const out: Record<string, unknown> = {};
-	for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-		if (SENSITIVE_KEY_RE.test(key) && child !== undefined && child !== null && child !== "") {
-			out[key] = `<REDACTED_${key.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}>`;
-		} else {
-			out[key] = redactStructured(child, options);
-		}
-	}
-	return out;
+	return redactValue(value, options, { keyCounter: 0 });
+}
+
+const KNOWN_ENTRY_TYPES = new Set([
+	"session",
+	"message",
+	"model_change",
+	"thinking_level_change",
+	"compaction",
+	"branch_summary",
+	"label",
+	"custom",
+]);
+const KNOWN_MESSAGE_ROLES = new Set(["user", "assistant", "toolResult", "system", "custom"]);
+
+function knownLabel(value: unknown, known: Set<string>, fallback: string): string {
+	return typeof value === "string" && known.has(value) ? value : fallback;
+}
+
+function finiteNumber(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** Validate and normalize a timestamp, or omit it entirely. */
+export function normalizeAnonymizedTimestamp(value: unknown): string | undefined {
+	if (typeof value !== "string") return undefined;
+	const ms = Date.parse(value);
+	if (!Number.isFinite(ms)) return undefined;
+	const iso = new Date(ms).toISOString();
+	// A parseable but non-ISO source string is still normalized to ISO, never echoed.
+	return iso;
 }
 
 export interface AnonymizedSummary {
 	entryCount: number;
 	entriesByType: Record<string, number>;
 	messagesByRole: Record<string, number>;
-	models: string[];
-	toolCalls: Record<string, number>;
+	modelCount: number;
+	toolCallCount: number;
 	usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number };
 	firstTimestamp?: string;
 	lastTimestamp?: string;
 	cwd: string;
 }
 
-/** Whitelisted counts and status only; no message or tool content leaves here. */
+/** Whitelisted counts and status only; no names, content, paths or credentials leave here. */
 export function buildAnonymizedSummary(
 	entries: unknown[],
 	options?: { cwd?: string; homeDir?: string },
@@ -118,8 +173,8 @@ export function buildAnonymizedSummary(
 		entryCount: entries.length,
 		entriesByType: {},
 		messagesByRole: {},
-		models: [],
-		toolCalls: {},
+		modelCount: 0,
+		toolCallCount: 0,
 		usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 },
 		cwd: anonymizeText(options?.cwd ?? "", options),
 	};
@@ -127,40 +182,37 @@ export function buildAnonymizedSummary(
 	for (const raw of entries) {
 		if (!raw || typeof raw !== "object") continue;
 		const entry = raw as Record<string, unknown>;
-		const type = typeof entry.type === "string" ? entry.type : "unknown";
-		summary.entriesByType[type] = (summary.entriesByType[type] ?? 0) + 1;
-		if (typeof entry.timestamp === "string") {
-			if (!summary.firstTimestamp || entry.timestamp < summary.firstTimestamp) {
-				summary.firstTimestamp = entry.timestamp;
-			}
-			if (!summary.lastTimestamp || entry.timestamp > summary.lastTimestamp) {
-				summary.lastTimestamp = entry.timestamp;
-			}
+		const entryType = knownLabel(entry.type, KNOWN_ENTRY_TYPES, "other");
+		summary.entriesByType[entryType] = (summary.entriesByType[entryType] ?? 0) + 1;
+		const timestamp = normalizeAnonymizedTimestamp(entry.timestamp);
+		if (timestamp) {
+			if (!summary.firstTimestamp || timestamp < summary.firstTimestamp) summary.firstTimestamp = timestamp;
+			if (!summary.lastTimestamp || timestamp > summary.lastTimestamp) summary.lastTimestamp = timestamp;
 		}
 		const message = entry.message;
 		if (message && typeof message === "object") {
 			const msg = message as Record<string, unknown>;
-			const role = typeof msg.role === "string" ? msg.role : "unknown";
+			const role = knownLabel(msg.role, KNOWN_MESSAGE_ROLES, "other");
 			summary.messagesByRole[role] = (summary.messagesByRole[role] ?? 0) + 1;
-			if (typeof msg.toolName === "string") {
-				summary.toolCalls[msg.toolName] = (summary.toolCalls[msg.toolName] ?? 0) + 1;
-			}
-			if (typeof msg.provider === "string" && typeof msg.model === "string") {
-				models.add(`${msg.provider}/${msg.model}`);
-			} else if (typeof msg.model === "string") {
-				models.add(msg.model);
+			if (typeof msg.toolName === "string") summary.toolCallCount += 1;
+			if (typeof msg.provider === "string" || typeof msg.model === "string") {
+				models.add(`${String(msg.provider ?? "")}/${String(msg.model ?? "")}`);
 			}
 			const usage = msg.usage as Record<string, unknown> | undefined;
 			if (usage && typeof usage === "object") {
 				const cost = usage.cost as { total?: unknown } | undefined;
-				if (typeof usage.input === "number") summary.usage.inputTokens += usage.input;
-				if (typeof usage.output === "number") summary.usage.outputTokens += usage.output;
-				if (typeof usage.cacheRead === "number") summary.usage.cacheReadTokens += usage.cacheRead;
-				if (typeof cost?.total === "number") summary.usage.costUsd += cost.total;
+				const input = finiteNumber(usage.input);
+				const output = finiteNumber(usage.output);
+				const cacheRead = finiteNumber(usage.cacheRead);
+				const total = finiteNumber(cost?.total);
+				if (input !== undefined) summary.usage.inputTokens += input;
+				if (output !== undefined) summary.usage.outputTokens += output;
+				if (cacheRead !== undefined) summary.usage.cacheReadTokens += cacheRead;
+				if (total !== undefined) summary.usage.costUsd += total;
 			}
 		}
 	}
-	summary.models = Array.from(models).sort();
+	summary.modelCount = models.size;
 	return summary;
 }
 
@@ -169,7 +221,7 @@ export function buildAnonymizedSummary(
  * conversation but redacts it structurally and tells the user to review it.
  */
 export function buildAnonymizedExport(
-	payload: { entries?: unknown[]; rawText?: string },
+	payload: { entries?: unknown[]; unparsedSource?: boolean },
 	options: { detailed?: boolean; cwd?: string; homeDir?: string } = {},
 ): Record<string, unknown> {
 	const base = {
@@ -184,9 +236,10 @@ export function buildAnonymizedExport(
 			mode: "summary",
 			session: buildAnonymizedSummary(payload.entries ?? [], options),
 			redaction: {
-				fields: "whitelist: counts, model names, tool names, usage totals, timestamps and cwd placeholder",
+				fields:
+					"whitelist: fixed category labels, aggregate counts, usage totals, validated ISO timestamps and cwd placeholder",
 				manualReviewRequired: false,
-				note: "No message, prompt, path, command output or credential content is included.",
+				note: "No model/provider names, tool names, message, prompt, path, command output or credential content is included.",
 			},
 		};
 	}
@@ -196,12 +249,14 @@ export function buildAnonymizedExport(
 		...base,
 		mode: "detailed",
 		entries: redacted ?? [],
-		rawText: redacted ? undefined : anonymizeText(payload.rawText ?? "", options),
 		redaction: {
 			fields:
-				"structured values; credential-like keys and strings, private keys, credential URLs, home/workspace paths",
+				"structured keys and values; credential-like keys and strings, private keys, credential URLs, home/workspace paths",
 			manualReviewRequired: true,
-			note: "Automatic redaction is best-effort. Review the exported file before sharing it.",
+			unparsedSourceOmitted: payload.unparsedSource === true,
+			note: payload.unparsedSource
+				? "The session source could not be parsed as structured entries, so no raw transcript was exported. Review anything else in this file before sharing it."
+				: "Automatic redaction is best-effort. Review the exported file before sharing it.",
 		},
 	};
 }
@@ -283,8 +338,10 @@ export function initSessionTools(pi: ExtensionAPI) {
 			"Export a redacted session summary by default; --detailed exports structured redacted entries for manual review (/anonymize [--detailed] [output path])",
 		handler: async (args, ctx: ExtensionContext) => {
 			const rawArgs = (typeof args === "string" ? args : "").trim();
-			const detailed = /^(?:--detailed|-d|detailed)\b/i.test(rawArgs);
-			const outArg = rawArgs.replace(/^(?:--detailed|-d|detailed)\b/i, "").trim();
+			// Exact token only: --detailed-notes.json or detailed-output.json is a path.
+			const detailedMatch = rawArgs.match(/^(?:--detailed|-d|detailed)(?=\s|$)/i);
+			const detailed = detailedMatch !== null;
+			const outArg = detailedMatch ? rawArgs.slice(detailedMatch[0].length).trim() : rawArgs;
 			const cwd = ctx.cwd || process.cwd();
 			const outPath = outArg
 				? path.resolve(cwd, outArg)
@@ -295,10 +352,12 @@ export function initSessionTools(pi: ExtensionAPI) {
 				| undefined;
 
 			let entries: unknown[] | undefined;
-			let rawText: string | undefined;
+			let sessionFileExists = false;
+			let fileParseFailed = false;
 			const sessionFile = sm?.getSessionFile?.();
 			if (sessionFile && fs.existsSync(sessionFile)) {
-				rawText = fs.readFileSync(sessionFile, "utf8");
+				sessionFileExists = true;
+				const rawText = fs.readFileSync(sessionFile, "utf8");
 				try {
 					entries = rawText
 						.split(/\r?\n/)
@@ -306,18 +365,20 @@ export function initSessionTools(pi: ExtensionAPI) {
 						.map((line) => JSON.parse(line) as unknown);
 				} catch {
 					entries = undefined;
+					fileParseFailed = true;
 				}
 			}
 			if (!entries && typeof sm?.getEntries === "function") {
 				entries = sm.getEntries();
 			}
-			if (!entries && !rawText) {
+			if (!entries && !sessionFileExists) {
 				ctx.ui.notify("❌ No exportable records found in current session.", "error");
 				return;
 			}
 
+			const parsedEntries = Array.isArray(entries) && entries.length > 0;
 			const payload = buildAnonymizedExport(
-				{ entries, rawText },
+				{ entries, unparsedSource: fileParseFailed && !parsedEntries },
 				{ detailed, cwd, homeDir: os.homedir() },
 			);
 			fs.mkdirSync(path.dirname(outPath), { recursive: true });

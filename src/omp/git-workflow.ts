@@ -1,5 +1,12 @@
 /**
  * OMP-ported Git Workflows (`/commit` and `/worktree`).
+ *
+ * Cancellation limitation: Pi 1.5.2 exposes `ctx.signal` only while an agent
+ * turn is streaming. Extension commands such as `/commit` and `/worktree` run
+ * while Pi is idle, so `ctx.signal` is undefined there and there is no
+ * supported per-command user-cancellation signal. Each git call therefore keeps
+ * a bounded timeout and reports `timeout`/`failed`; it never claims the user
+ * cancelled the command from `ctx.signal` alone.
  */
 
 import { execFile } from "node:child_process";
@@ -73,14 +80,16 @@ export function suggestCommitMessage(stagedFiles: string[]): string {
 }
 
 export function initGitWorkflow(pi: ExtensionAPI) {
-	const runOpts = (ctx: { signal?: AbortSignal }) => ({ signal: ctx.signal, timeoutMs: GIT_TIMEOUT_MS });
+	// Command handlers run while Pi is idle, where ctx.signal is undefined.
+	// Keep the bounded timeout; do not wire an idle signal into git.
+	const runOpts = () => ({ timeoutMs: GIT_TIMEOUT_MS });
 	pi.registerCommand("commit", {
 		description: "Inspect staged changes and assist with commit (/commit [commit message])",
 		handler: async (args, ctx) => {
 			const cwd = ctx.cwd || process.cwd();
 			const customMsg = (typeof args === "string" ? args : "").trim();
 
-			const staged = await runGit(["diff", "--cached", "--name-only"], cwd, runOpts(ctx));
+			const staged = await runGit(["diff", "--cached", "--name-only"], cwd, runOpts());
 			if (!staged.ok) {
 				ctx.ui.notify(`❌ Git check failed: ${staged.stderr}`, "error");
 				return;
@@ -92,7 +101,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 				return;
 			}
 
-			const stat = await runGit(["diff", "--cached", "--stat"], cwd, runOpts(ctx));
+			const stat = await runGit(["diff", "--cached", "--stat"], cwd, runOpts());
 			const message = customMsg || suggestCommitMessage(files);
 
 			if (!customMsg && ctx.hasUI && typeof ctx.ui.confirm === "function") {
@@ -106,7 +115,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 				}
 			}
 
-			const committed = await runGit(["commit", "-m", message], cwd, runOpts(ctx));
+			const committed = await runGit(["commit", "-m", message], cwd, runOpts());
 			if (!committed.ok) {
 				ctx.ui.notify(`❌ Commit failed: ${committed.stderr || committed.stdout}`, "error");
 				return;
@@ -124,7 +133,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 			const sub = (parts[0] || "list").toLowerCase();
 
 			if (sub === "list") {
-				const res = await runGit(["worktree", "list"], cwd, runOpts(ctx));
+				const res = await runGit(["worktree", "list"], cwd, runOpts());
 				ctx.ui.notify(
 					res.ok ? `🌳 Git Worktrees:\n${res.stdout || "(empty)"}` : `❌ Query failed: ${res.stderr}`,
 					res.ok ? "info" : "error",
@@ -139,13 +148,13 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 					return;
 				}
 				const targetPath = parts[2] || path.resolve(cwd, "..", `${path.basename(cwd)}-${branch.replace(/[\\/]/g, "-")}`);
-				const res = await runGit(["worktree", "add", "-b", branch, targetPath], cwd, runOpts(ctx));
+				const res = await runGit(["worktree", "add", "-b", branch, targetPath], cwd, runOpts());
 				if (!res.ok) {
 					if (res.failure === "cancelled" || res.failure === "timeout") {
 						ctx.ui.notify(`❌ ${res.stderr}`, "error");
 						return;
 					}
-					const fallback = await runGit(["worktree", "add", targetPath, branch], cwd, runOpts(ctx));
+					const fallback = await runGit(["worktree", "add", targetPath, branch], cwd, runOpts());
 					ctx.ui.notify(
 						fallback.ok
 							? `🌳 Created Worktree: ${targetPath} (${branch})`
@@ -164,7 +173,7 @@ export function initGitWorkflow(pi: ExtensionAPI) {
 					ctx.ui.notify("Usage: /worktree remove <path>", "warning");
 					return;
 				}
-				const res = await runGit(["worktree", "remove", targetPath], cwd, runOpts(ctx));
+				const res = await runGit(["worktree", "remove", targetPath], cwd, runOpts());
 				ctx.ui.notify(
 					res.ok ? `🧹 Removed Worktree: ${targetPath}` : `❌ Failed to remove worktree: ${res.stderr}`,
 					res.ok ? "info" : "error",

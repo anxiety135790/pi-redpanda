@@ -135,6 +135,26 @@ export interface ApprovalModeResolution {
 	error?: string;
 }
 
+interface RawOmpRead {
+	exists: boolean;
+	raw?: string;
+	error?: string;
+}
+
+/** Read directly so only ENOENT means "absent"; every other failure is damage. */
+function readOmpRaw(filePath: string): RawOmpRead {
+	try {
+		return { exists: true, raw: fs.readFileSync(filePath, "utf8") };
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException | undefined)?.code;
+		if (code === "ENOENT") return { exists: false };
+		return {
+			exists: true,
+			error: error instanceof Error ? error.message : String(error),
+		};
+	}
+}
+
 /**
  * Resolve only the approval mode, keeping the difference between "nothing was
  * configured" (the yolo default), an explicit yolo, and a damaged config.
@@ -142,12 +162,16 @@ export interface ApprovalModeResolution {
  * always-ask so the user can inspect it.
  */
 export function resolveApprovalMode(filePath = getOmpConfigPath()): ApprovalModeResolution {
-	if (!fs.existsSync(filePath)) {
+	const read = readOmpRaw(filePath);
+	if (!read.exists) {
 		return { mode: DEFAULT_OMP_CONFIG.approval.mode, source: "unconfigured" };
+	}
+	if (read.error !== undefined) {
+		return { mode: "always-ask", source: "corrupt", error: read.error };
 	}
 	let raw: unknown;
 	try {
-		raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
+		raw = JSON.parse(read.raw ?? "");
 	} catch (error) {
 		return {
 			mode: "always-ask",
@@ -194,11 +218,13 @@ export function normalizeMotionPreset(value: unknown): MotionPreset {
 }
 
 export function readOmpConfig(filePath = getOmpConfigPath()): OmpPortConfig {
-	if (!fs.existsSync(filePath)) {
+	const file = readOmpRaw(filePath);
+	if (!file.exists) {
 		return structuredClone(DEFAULT_OMP_CONFIG);
 	}
+	if (file.error !== undefined) return corruptConfigFallback();
 	try {
-		const raw = JSON.parse(fs.readFileSync(filePath, "utf8")) as unknown;
+		const raw = JSON.parse(file.raw ?? "") as unknown;
 		if (!isPlainObject(raw)) return corruptConfigFallback();
 
 		const roles = isPlainObject(raw.modelRoles) ? (raw.modelRoles as ModelRolesConfig) : {};
@@ -288,10 +314,19 @@ export function readOmpConfig(filePath = getOmpConfigPath()): OmpPortConfig {
 }
 
 export function writeOmpConfig(config: OmpPortConfig, filePath = getOmpConfigPath()): void {
+	// Never persist a damaged approval section as the yolo default. Callers that
+	// merge a current config get this protection even if they bypass readOmpConfig.
+	const approval = (config as { approval?: unknown }).approval;
+	const safeConfig: OmpPortConfig =
+		approval === undefined
+			? config
+			: isPlainObject(approval) && isApprovalMode(approval.mode)
+				? config
+				: { ...config, approval: { mode: "always-ask" } };
 	const dir = path.dirname(filePath);
 	fs.mkdirSync(dir, { recursive: true });
 	const tmpPath = path.join(dir, `.redpanda-omp.${randomUUID()}.tmp`);
-	fs.writeFileSync(tmpPath, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+	fs.writeFileSync(tmpPath, `${JSON.stringify(safeConfig, null, 2)}\n`, "utf8");
 	fs.renameSync(tmpPath, filePath);
 }
 

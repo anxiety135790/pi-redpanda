@@ -27,7 +27,7 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 | Command | Description |
 | --- | --- |
 | `/resilience` | Inspect retry policy and default model health status |
-| `/resilience apply` | Show the managed retry changes, merge only `retry`/`retry.provider` fields, back up, atomically write, then repair an invalid default model through the same `fix-model` logic |
+| `/resilience apply` | Preview the managed `retry`/`retry.provider` changes, confirm, refresh the pre-write backup, and atomically write; `--dry-run` previews without writing and `--yes` writes without a dialog; it never repairs the default model (use `fix-model`) |
 | `/resilience fix-model` | Sync default model configuration and clean stale `models-store.json` cache; both commands resolve `<agent-dir>` through `PI_CODING_AGENT_DIR` |
 
 ### Roles, Guardrails & Session Utilities
@@ -41,7 +41,7 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 | `/commit` | — | Git commit helper |
 | `/worktree` | — | Git branch worktree management |
 | `/stats` | — | Current session usage statistics |
-| `/anonymize` | — | Export a whitelisted session summary (counts, models, tool names, usage, status) with no message content; `/anonymize --detailed [path]` exports structured redacted entries and asks for manual review |
+| `/anonymize` | — | Export a whitelisted summary (fixed category labels, aggregate counts and usage, validated ISO timestamps, cwd placeholder) with no model/provider names, tool names or message content; `/anonymize --detailed [path]` exports structured redacted entries (keys and values) and asks for manual review |
 | `/ttsr` | — | Time-Traveling Stream Rules (TTSR) steering & blocking |
 | `/advisor` | `--advisor` | Advisor passive side-channel review |
 
@@ -50,7 +50,7 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 | Command | Description |
 | --- | --- |
 | `/skill-catalog` | Build or search the two-stage skill catalog (`<agent-dir>/skill-catalog.jsonl`); supports `rebuild` and `search <keywords>` |
-| `/evidence` | View the delivery verification ledger for the current session (`PASS` / `FAIL` / `STALE` / `NOT_RUN` / `UNKNOWN`); supports `reset` |
+| `/evidence` | View the delivery verification ledger for the current session (`PASS` / `FAIL` / `STALE` / `NOT_RUN` / `UNKNOWN`); `reset` starts a new epoch and discards in-flight probes |
 | `/theme-check` | Statically validate Red Panda theme HEX contrast and mascot assets |
 
 ## Configuration Paths
@@ -68,8 +68,9 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 
 - `/approval` fails closed: print/JSON mode, a missing `confirm`, or a throwing dialog blocks the call instead of running it. RPC keeps the normal confirmation dialog.
 - `write` covers `bash`, the optional `powershell` tool, `write` and `edit`. The cached mode only remembers `read`, `grep`, `find` and `ls`, keyed by session, working directory, tool and the complete input; every other tool asks each time.
-- A missing approval config uses the default and reports `unconfigured`; an explicit `yolo` is reported as explicit; a corrupt file or invalid `approval.mode` fails closed to `always-ask`. An invalid `--approval-mode` override is rejected with a warning.
-- `/anonymize` writes a whitelisted summary (counts, model names, tool names, usage totals, timestamps, cwd placeholder) with no message content. `/anonymize --detailed [path]` performs structured redaction of credentials, credential-bearing URLs, private keys and paths, and warns that the result still needs manual review.
+- A missing approval config uses the default and reports `unconfigured`; an explicit `yolo` is reported as explicit; a corrupt file or invalid `approval.mode` fails closed to `always-ask`. An invalid `--approval-mode` override is blocked: blank, missing-value (Pi stores a bare flag as `true`), and unknown values block every tool call with a blocked result instead of falling back to the configured mode.
+- `/anonymize` writes a whitelisted summary (fixed entry/role category labels, aggregate counts, model/tool-call counts, usage totals, validated ISO timestamps, cwd placeholder) with no model/provider names, tool names or message content. `/anonymize --detailed [path]` performs structured key and value redaction of credentials (including GitLab and npm tokens), credential-bearing URLs, private keys and paths, never exports an unparsed raw transcript, and warns that the result still needs manual review. Only an exact `--detailed`/`-d` token enables detailed mode; similarly named output paths stay summary exports.
+- Git workflows keep a bounded timeout. Pi 1.5.2 exposes `ctx.signal` only during an active turn, so `/commit` and `/worktree` (idle command handlers) have no supported user-cancellation signal and do not claim one.
 
 ## Development & Testing
 

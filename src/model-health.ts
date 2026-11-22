@@ -113,15 +113,14 @@ export function writeJsonRecord(
 	}
 	if (options?.backupSuffix && fs.existsSync(filePath)) {
 		const backupPath = `${filePath}${options.backupSuffix}`;
-		if (fs.existsSync(backupPath)) {
-			if (!fs.statSync(backupPath).isFile()) {
-				throw new Error(`Backup path is not a file: ${backupPath}`);
-			}
-		} else {
-			fs.copyFileSync(filePath, backupPath);
-			if (!fs.existsSync(backupPath)) {
-				throw new Error(`Backup was not created: ${backupPath}`);
-			}
+		if (fs.existsSync(backupPath) && !fs.statSync(backupPath).isFile()) {
+			throw new Error(`Backup path is not a file: ${backupPath}`);
+		}
+		// Always refresh the backup with the exact pre-write contents. Reusing an
+		// older backup would hide the settings version that is about to change.
+		fs.copyFileSync(filePath, backupPath);
+		if (!fs.existsSync(backupPath)) {
+			throw new Error(`Backup was not created: ${backupPath}`);
 		}
 	}
 	const payload = JSON.stringify(record, null, 2) + "\n";
