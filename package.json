@@ -17,7 +17,8 @@
   "scripts": {
     "test": "node tests/run.cjs",
     "typecheck": "tsc -p tsconfig.json",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "upstream:check": "node scripts/check-upstream.mjs"
   },
   "files": [
     "src",

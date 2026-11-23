@@ -72,6 +72,22 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 - `/anonymize` writes a whitelisted summary (fixed entry/role category labels, aggregate counts, model/tool-call counts, usage totals, validated ISO timestamps, cwd placeholder) with no model/provider names, tool names or message content. `/anonymize --detailed [path]` performs structured key and value redaction of credentials (including GitLab and npm tokens), credential-bearing URLs, private keys and paths, never exports an unparsed raw transcript, and warns that the result still needs manual review. Only an exact `--detailed`/`-d` token enables detailed mode; similarly named output paths stay summary exports.
 - Git workflows keep a bounded timeout. Pi 1.5.2 exposes `ctx.signal` only during an active turn, so `/commit` and `/worktree` (idle command handlers) have no supported user-cancellation signal and do not claim one.
 
+## Architecture: Vendored Core & Upstream Syncing
+
+Red Panda embeds and directly maintains `pi-starline` and `pi-tidy` within `src/starline/` and `src/tidy/` (Vendored architecture). This ensures complete runtime stability, immunity from upstream breaking changes, and preserves Red Panda's native customizations (Hermes kaomoji faces, thinking verbs, timing statistics, `/rainbow` borders, and rounded transparent message frames).
+
+To inspect published releases from upstream authors on demand without risking runtime regressions, run:
+
+```bash
+npm run upstream:check
+```
+
+## Project Memory (Pi Hindsight)
+
+This repository declares [`pi-hindsight@1.6.0`](https://github.com/anh-chu/pi-hindsight) in [`.pi/settings.json`](.pi/settings.json). Pi installs and loads it when started from this repository after you grant project trust. It is a project package, not bundled into the published Red Panda extension.
+
+Hindsight requires Node.js 22+ and a separately configured Hindsight server. Set its URL and credentials in your private `~/.hindsight/config`, not in the repository. Use `/hindsight status` to check the connection. The repository's [`src/.hindsight/config`](src/.hindsight/config) example disables automatic recall and retention by default. The plugin only reads `.hindsight/config` from the Pi session working directory, so this nested file is not loaded automatically when starting Pi from the repository root. If you opt in, Hindsight can send prompts and conversation content to the configured server without Red Panda's `/anonymize` redaction. Manual Hindsight tools and server health checks can still contact the server while the automatic hooks are disabled.
+
 ## Development & Testing
 
 `npm run check` runs the typecheck and every regression file. CI runs the same command on Windows and Linux (`.github/workflows/ci.yml`).
@@ -79,7 +95,7 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 ```bash
 npm install          # Install devDependencies for typechecking and tests
 npm run typecheck    # Run tsc -p tsconfig.json
-npm test             # Run tests/run.cjs (currently covers 19 test files)
+npm test             # Run tests/run.cjs (currently covers 23 test files)
 npm run check        # Run typecheck followed by test
 ```
 
@@ -95,12 +111,14 @@ src/
   model-health.ts        # Default model validation, prefix repair, and stale cache cleanup
   branding/              # Startup header, mascot loader, status panel, and conflict management
   shared/                # Theme token / HEX painting utilities
-  starline/              # Status bar, editor border, staged running indicator, and mouse support
-  tidy/                  # Tool folding, message frames, and clean copy
+  starline/              # Embedded Starline: status bar, editor border, Hermes running indicator, mouse support
+  tidy/                  # Embedded Tidy: tool folding, message frames, and clean copy
   omp/                   # Model roles, budget guardrails, approval, motion, Git, session tools, TTSR, Advisor
   cindy/                 # Skill catalog, delivery evidence ledger, theme check, and prompt guidelines
   red-panda-library/     # Startup ASCII mascot assets
-tests/                   # Automated test suite
+scripts/
+  check-upstream.mjs     # On-demand upstream version checker
+tests/                   # Automated test suite (23 test suites)
 docs/                    # Attribution and design documentation
 types/                   # Type declaration supplements
 ```
