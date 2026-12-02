@@ -10,7 +10,7 @@ This repository inlines two Pi extensions in source form and adds a Red Panda br
 
 ## License Status: Verified (MIT)
 
-- The repository root provides [LICENSE](../LICENSE) (MIT License, `Copyright (c) 2026 anxiety13590`), and `package.json` declares `"license": "MIT"` and points at the repository below.
+- The repository root provides [LICENSE](../LICENSE) (MIT License, `Copyright (c) 2026 anxiety135790`), and `package.json` declares `"license": "MIT"` and points at the repository below.
 - All upstream projects have been verified to use the **MIT License** with no redistribution conflicts, and full copyright notices and license texts are included in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md):
   - **pi-starline** (`0.12.0`): MIT License (`Copyright (c) 2025-2026 Luka`, `Copyright (c) 2026 Andy`), repository `https://github.com/Andy8647/pi-starline`.
   - **pi-tidy** (`0.9.5`): MIT License (`Copyright (c) 2026 Andy8647`), repository `https://github.com/Andy8647/pi-tidy`.
