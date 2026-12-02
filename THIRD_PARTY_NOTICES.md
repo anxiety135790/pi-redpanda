@@ -11,6 +11,7 @@ license texts are reproduced below.
 - Repository: https://github.com/Andy8647/pi-starline
 - Affected files: `src/starline/`
 - License: MIT License
+- Vendored baseline; the pi-starline `0.14.0` fixes that were cherry-picked are listed in [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md).
 
 ```text
 MIT License
@@ -44,6 +45,7 @@ SOFTWARE.
 - Repository: https://github.com/Andy8647/pi-tidy
 - Affected files: `src/tidy/`
 - License: MIT License
+- Vendored baseline; the upstream drift and what has not been ported are listed in [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md).
 
 ```text
 MIT License

@@ -17,6 +17,34 @@ This repository inlines two Pi extensions in source form and adds a Red Panda br
   - **oh-my-pi** (`@oh-my-pi/pi-coding-agent`, referencing `v18.22.0`): MIT License (Author: Stencil Labs, Inc.), repository `https://github.com/can1357/oh-my-pi`.
   - **hermes-agent**: MIT License (`Copyright (c) 2025 Nous Research`), repository `https://github.com/NousResearch/hermes-agent`; the MIT text is reproduced from the local upstream `LICENSE`.
 
+## Vendored Baselines and Upstream Drift
+
+Checked against the npm registry on 2026-12-02:
+
+| Component | Vendored baseline | Latest published | State |
+| --- | --- | --- | --- |
+| `pi-starline` (`src/starline/`) | `0.12.0` | `0.14.0` | Fork snapshot; reviewed releases are cherry-picked |
+| `pi-tidy` (`src/tidy/`) | `0.9.5` | `0.13.1` | Fork snapshot; reviewed releases are cherry-picked |
+| Pi host (`@earendil-works/pi-coding-agent`) | `1.7.0` (devDependency) | `1.7.0` | Current; typecheck and tests run against it |
+
+The vendored trees are forks, not copies: Red Panda's own statusline chrome, settings UI, rainbow borders, rounded frames, and branding replace the upstream ones, so an upstream release is read and ported piece by piece. `npm run upstream:check` reports the drift.
+
+### Cherry-picked from upstream pi-starline `0.14.0`
+
+- **Removed the cursor-marker stopgap** (`mouse/cursor-marker.ts`, which wrapped `applySelection`). Pi 1.5.1's `earendil-works/pi#9441` strips every cursor marker in `extractCursorPosition`, which pi-tui 1.7.0 still does, so the workaround was dead code; `0.14.0` deleted its own copy for the same reason.
+- **`/starline` keeps its section keys on Pi 1.6 and later.** Pi now builds the settings hint from the user's keybindings (`enter/space to change · escape to cancel`), lower case and possibly rebound, so the old literal `Enter/Space` match never fired. The section keys are now injected at Pi's fixed ` to change · ` joint, inside Pi's own styling, and Pi's keys stay as Pi printed them.
+- **The `N characters selected` count keeps up while a drag auto-scrolls.** Since Pi 1.6 each auto-scroll tick asks only for a view render, so the editor never re-rendered and the hint froze at the count it had when the pointer left the viewport. While the hint is showing, the tick now asks for a full render.
+
+### Adapted to the Pi 1.6/1.7 rendering contract
+
+- Pi 1.6 made a component's rendered rows `readonly` and cached. The vendored helpers now accept and return `readonly string[]` where they only read rows, and the one place that writes shell-integration zone markers copies Pi's rows before writing, so Pi's cached frame is never mutated.
+- The Pi host devDependency moved from `1.5.2` to `1.7.0`; `@types/node` to `^26.6.11`; `typescript` stays `^7.0.2`.
+
+### Not ported (deliberate)
+
+- `pi-starline` `0.13.0` editor-hint API (Red Panda draws its own editor frame and pill API) and `0.14.0` `tree` / `balance` pills (new pills with `pi-balance` replacement scope).
+- `pi-tidy` `0.9.6`–`0.13.1`: the one-style (`frame`/`rail`) redesign, `/tidy settings` popup, reply copy chips, `diffContext`, nested-call records, Markdown/LaTeX previews, and the turn-cache performance work. These replace the frames, settings UI, and grouping this fork maintains, so they need their own port.
+
 ## Fonts
 
 Nerd Font icons and CJK glyphs are provided by the terminal. This extension does not install fonts, and `/redpanda` status no longer claims that fonts are installed.

@@ -607,7 +607,9 @@ function fullCodemodeBody(tool: ToolBoxInternals, width: number, theme: ThemeLik
     cache = { args: tool.args, result: tool.result, isPartial: tool.isPartial, sample, body };
     tool.__codemodeFull = cache;
   }
-  return cache.body?.render(width);
+  // pi 1.6 caches a component's rows and hands the same readonly array back; the
+  // section composers below own their output, so they get a copy.
+  return cache.body ? [...cache.body.render(width)] : undefined;
 }
 
 /**

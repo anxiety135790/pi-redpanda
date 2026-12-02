@@ -288,7 +288,7 @@ export async function openStarlineSettingsMenu(
 					truncateToWidth(border, width, ""),
 					truncateToWidth(formatSectionTabs(activeSection, theme), width, ""),
 					truncateToWidth(border, width, ""),
-					...withSectionFooter(settingsList.render(width), theme).map((line) =>
+					...withSectionFooter(settingsList.render(width)).map((line) =>
 						truncateToWidth(line, width, ""),
 					),
 					truncateToWidth(border, width, ""),

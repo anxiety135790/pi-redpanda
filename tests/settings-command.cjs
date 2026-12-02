@@ -97,6 +97,7 @@ const jiti = createJiti(__filename, {
   assert.ok(controller && typeof controller.openSettings === 'function', 'controller must export openSettings');
 
   // Test opening settings through custom UI
+  let menuLines;
   const fakeCtx = {
     hasUI: true,
     ui: {
@@ -110,12 +111,35 @@ const jiti = createJiti(__filename, {
         const renderedLines = lines.render(80);
         assert.ok(Array.isArray(renderedLines));
         assert.ok(renderedLines.length > 0);
+        menuLines = renderedLines;
       },
     },
   };
 
   await controller.openSettings(fakeCtx);
   assert.equal(opened, true, 'openSettings must invoke ctx.ui.custom');
+  assert.ok(
+    menuLines.some(line => line.includes('to switch sections')),
+    "the rendered menu must carry Pi's section keys",
+  );
+
+  // 4. The section keys ride on Pi's own key hint, whatever keys it printed.
+  // Pi 1.6 builds that line from keybindings (`enter/space to change · escape to
+  // cancel`); matching one literal wording made the section hint disappear.
+  assert.equal(typeof itemsModule.withSectionFooter, 'function');
+  const piHint = '  type to search · enter/space to change · escape to cancel';
+  const withFooter = itemsModule.withSectionFooter([piHint]);
+  assert.ok(
+    withFooter[0].includes('tab/shift+tab to switch sections'),
+    `section keys must join pi's hint: ${JSON.stringify(withFooter[0])}`,
+  );
+  assert.ok(
+    withFooter[0].includes('enter/space to change') && withFooter[0].includes('escape to cancel'),
+    "Pi's own keys must stay as Pi printed them",
+  );
+  assert.equal(withFooter[0].includes('Enter/Space'), false, 'no literal Pi 1.5 wording');
+  const untouched = itemsModule.withSectionFooter(['  no key hint here']);
+  assert.deepEqual(untouched, ['  no key hint here'], 'a line without the joint stays untouched');
 
   console.log('PASS: settings-command args, items, and menu instance separated cleanly');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -61,12 +61,12 @@ export type WrappedEditor = EditorComponent &
 		setAutocompleteProvider?: (provider: AutocompleteProvider) => void;
 		setPaddingX?: (padding: number) => void;
 		setAutocompleteMaxVisible?: (maxVisible: number) => void;
-		[SPLIT_POLISHED_FRAME]?: (lines: string[]) => PolishedFrameSplit | undefined;
+		[SPLIT_POLISHED_FRAME]?: (lines: readonly string[]) => PolishedFrameSplit | undefined;
 	};
 
 export type PolishedFrameOptions = {
 	width: number;
-	baseRendered: string[];
+	baseRendered: readonly string[];
 	autocompleteSource: AutocompleteEditorInternals;
 	uiTheme: Theme;
 	config: PolishedTuiConfig;
@@ -85,10 +85,10 @@ export type PolishedFrameOptions = {
 	modeBorder?: (text: string) => string;
 	/** Reports what the frame drew: `handleMouse` bounds clicks by it, a wrapper splits by it. */
 	onFrame?: (frame: Omit<DrawnFrame, "lines">) => void;
-	splitBaseFrame?: (lines: string[]) => PolishedFrameSplit | undefined;
+	splitBaseFrame?: (lines: readonly string[]) => PolishedFrameSplit | undefined;
 };
 
-export function clampRenderedLines(lines: string[], width: number): string[] {
+export function clampRenderedLines(lines: readonly string[], width: number): string[] {
 	if (width <= 0) return [];
 	return lines.map((line) => truncateToWidth(line, width, ""));
 }

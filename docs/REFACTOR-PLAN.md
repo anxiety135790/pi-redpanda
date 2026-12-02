@@ -86,8 +86,8 @@ When migrating `paint`/`theme`/`rainbow`, all call sites, type imports, and test
 - [x] Initialize Git repository and save baseline commit (`baseline: red panda theme pack as confirmed by user`).
 - [x] Back up source and relevant external configs: `backups/` (gitignored) contains `starline.json`, `settings.json` snapshots, and restore notes.
 - [x] Read Pi extension/TUI docs and host types (`ExtensionUIContext`, jiti aliases).
-- [x] Record supported Pi (`1.5.2`) and Node (`v26`) versions; runtime still resolves `@earendil-works/*` from host, local copy only for typecheck/tests.
-- [x] Provide devDependencies and lockfile: `typescript`, `@types/node`, `@earendil-works/pi-coding-agent@1.5.2`, `package-lock.json`.
+- [x] Record supported Pi (`1.7.0`) and Node (`v26`) versions; runtime still resolves `@earendil-works/*` from host, local copy only for typecheck/tests. (Pi was `1.5.2` until 2026-12-02, when the host devDependency moved to `1.7.0`.)
+- [x] Provide devDependencies and lockfile: `typescript`, `@types/node`, `@earendil-works/pi-coding-agent@1.7.0`, `package-lock.json`.
 - [x] Add `npm run typecheck`, `npm test`, `npm run check`; `tsconfig.json` + missing `types/pill-api.d.ts`, and fix two pre-existing typecheck-blocking errors.
 - [x] Add real Pi import/command registration smoke test (`tests/extension-load.cjs`).
 

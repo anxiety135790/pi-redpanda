@@ -70,16 +70,19 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 - `write` covers `bash`, the optional `powershell` tool, `write` and `edit`. The cached mode only remembers `read`, `grep`, `find` and `ls`, keyed by session, working directory, tool and the complete input; every other tool asks each time.
 - A missing approval config uses the default and reports `unconfigured`; an explicit `yolo` is reported as explicit; a corrupt file or invalid `approval.mode` fails closed to `always-ask`. An invalid `--approval-mode` override is blocked: blank, missing-value (Pi stores a bare flag as `true`), and unknown values block every tool call with a blocked result instead of falling back to the configured mode.
 - `/anonymize` writes a whitelisted summary (fixed entry/role category labels, aggregate counts, model/tool-call counts, usage totals, validated ISO timestamps, cwd placeholder) with no model/provider names, tool names or message content. `/anonymize --detailed [path]` performs structured key and value redaction of credentials (including GitLab and npm tokens), credential-bearing URLs, private keys and paths, never exports an unparsed raw transcript, and warns that the result still needs manual review. Only an exact `--detailed`/`-d` token enables detailed mode; similarly named output paths stay summary exports.
-- Git workflows keep a bounded timeout. Pi 1.5.2 exposes `ctx.signal` only during an active turn, so `/commit` and `/worktree` (idle command handlers) have no supported user-cancellation signal and do not claim one.
+- Git workflows keep a bounded timeout. Pi 1.7.0 exposes `ctx.signal` only during an active turn, so `/commit` and `/worktree` (idle command handlers) have no supported user-cancellation signal and do not claim one.
 
 ## Architecture: Vendored Core & Upstream Syncing
 
 Red Panda embeds and directly maintains `pi-starline` and `pi-tidy` within `src/starline/` and `src/tidy/` (Vendored architecture). This ensures complete runtime stability, immunity from upstream breaking changes, and preserves Red Panda's native customizations (Hermes kaomoji faces, thinking verbs, timing statistics, `/rainbow` borders, and rounded transparent message frames).
 
+Upstream keeps releasing (`pi-starline` 0.14.0 and `pi-tidy` 0.13.1 at the time of writing) while the fork stays on its reviewed baselines (`pi-starline` 0.12.0, `pi-tidy` 0.9.5). Further releases are cherry-picked, not copied wholesale: a port that would replace Red Panda's own frames, settings UI, or rainbow borders waits for its own change. The host runtime is not cherry-picked; it is pinned in `devDependencies` and kept current, because the vendored code is typechecked and tested against the Pi that runs it.
+
 To inspect published releases from upstream authors on demand without risking runtime regressions, run:
 
 ```bash
-npm run upstream:check
+npm run upstream:check            # text report, includes the pinned Pi host version
+node scripts/check-upstream.mjs --json   # machine-readable report
 ```
 
 ## Project Memory (Pi Hindsight)

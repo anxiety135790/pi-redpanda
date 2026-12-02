@@ -98,6 +98,46 @@ async function main() {
     assert.ok(visibleWidth(bar) <= width, `pill bar must fit width ${width}: ${JSON.stringify(bar)}`);
   }
 
+  // 4. A drag that auto-scrolls keeps the selection count current (pi >= 1.6).
+  // Pi asks only for a view render on each auto-scroll tick, so the editor never
+  // re-renders and the hint keeps the count it had when the pointer left the view.
+  const mouseModule = await jiti.import('../src/starline/mouse/index.ts');
+  let renders = 0;
+  let scrolls = 0;
+  const scrollPrototype = makePrototype([...allMethods, 'autoScrollSelection']);
+  scrollPrototype.requestRender = () => {
+    renders += 1;
+  };
+  scrollPrototype.getCopyOnSelect = () => false;
+  scrollPrototype.getSelectionBounds = () => ({ start: 0, end: 3 });
+  scrollPrototype.getActiveSelectionText = () => 'abc';
+  scrollPrototype.autoScrollSelection = () => {
+    scrolls += 1;
+    return 'scrolled';
+  };
+  const originalScroll = scrollPrototype.autoScrollSelection;
+  const unhook = mouseModule.installMouse(scrollPrototype, { getConfig: () => config });
+  assert.notEqual(
+    scrollPrototype.autoScrollSelection,
+    originalScroll,
+    'an auto-scrolling drag must be wrapped while the selection hint is on',
+  );
+  // The hint reads the live renderer, captured from the events Pi forwards.
+  scrollPrototype.handleViewportInput('');
+  assert.equal(mouseModule.activeSelectionHintText(), '3 characters selected');
+  assert.equal(scrollPrototype.autoScrollSelection(), 'scrolled', 'the patched tick must keep pi\'s return value');
+  assert.equal(scrolls, 1);
+  assert.equal(renders, 1, 'each auto-scroll tick must ask for a full render while the hint shows');
+  scrollPrototype.getCopyOnSelect = () => true;
+  scrollPrototype.autoScrollSelection();
+  assert.equal(renders, 1, 'no hint, no extra render: pi\'s own view render is enough');
+  unhook();
+  assert.equal(
+    scrollPrototype.autoScrollSelection,
+    originalScroll,
+    'the dispose must give pi\'s own method back',
+  );
+
   console.log('PASS: mouse capability gating and narrow-terminal rendering verified');
 }
 

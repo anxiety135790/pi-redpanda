@@ -1,7 +1,7 @@
 /**
  * OMP-ported Git Workflows (`/commit` and `/worktree`).
  *
- * Cancellation limitation: Pi 1.5.2 exposes `ctx.signal` only while an agent
+ * Cancellation limitation: Pi 1.7.0 exposes `ctx.signal` only while an agent
  * turn is streaming. Extension commands such as `/commit` and `/worktree` run
  * while Pi is idle, so `ctx.signal` is undefined there and there is no
  * supported per-command user-cancellation signal. Each git call therefore keeps

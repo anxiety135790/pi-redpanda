@@ -695,7 +695,7 @@ function installCarrierMouse(component: any): void {
   };
 }
 
-type RenderFn = ((this: any, ...args: any[]) => string[]) & { [BOUNDARY_WRAPPER]?: true };
+type RenderFn = ((this: any, ...args: any[]) => readonly string[]) & { [BOUNDARY_WRAPPER]?: true };
 
 /** Whether grouping is on right now (the tool patch keeps this current). */
 let groupingActive: () => boolean = () => true;
@@ -785,7 +785,7 @@ class MessageView extends Container {
   private trimTop = 0;
   private rawHeight = 0;
 
-  override render(width: number): string[] {
+  override render(width: number): readonly string[] {
     const lines = super.render(width);
     const trimmed = trimMessageEdges(lines);
     this.trimTop = trimmed.top;
@@ -886,7 +886,9 @@ function restyleThinking(component: any, lines: string[] | undefined, width: num
   }
   const tail = lines?.slice(cursor) ?? [];
   if (tail.length > 0) view.addChild({ render: () => tail, invalidate() {} });
-  const rendered = view.render(width);
+  // pi caches a component's rendered rows and hands the same array back across
+  // frames, so the zone markers below go onto a copy of them, never onto pi's.
+  const rendered = [...view.render(width)];
   if (!lines && rendered.length) {
     rendered[0] = "\x1b]133;A\x07" + rendered[0];
     rendered[rendered.length - 1] = "\x1b]133;B\x07\x1b]133;C\x07" + rendered[rendered.length - 1];
@@ -910,7 +912,7 @@ const ZONE_MARKERS = /\x1b\]133;[ABC]\x07/g;
  * markers that sit on them: the terminal uses those to place prompts, so they
  * move onto the rows that survive.
  */
-function trimMessageEdges(lines: string[]): { lines: string[]; top: number } {
+function trimMessageEdges(lines: readonly string[]): { lines: readonly string[]; top: number } {
   const blank = (line: string | undefined) => (line ?? "").replace(WITHOUT_ESCAPES, "").trim() === "";
   let start = 0;
   let end = lines.length;
@@ -939,7 +941,7 @@ function wrapBoundaryRender(
 ): void {
   const render = proto?.render;
   if (typeof render !== "function" || render[BOUNDARY_WRAPPER]) return;
-  const assistant = proto === AssistantMessageComponent.prototype;
+  const assistant = (proto as object) === AssistantMessageComponent.prototype;
   const wrapped: RenderFn = function (this: any, ...args: any[]) {
     // Reset before even the disabled path: old handlers survive /reload and
     // streaming carrier/boundary transitions, but their old layout must not.

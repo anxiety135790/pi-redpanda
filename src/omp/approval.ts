@@ -89,7 +89,7 @@ export type ApprovalOverride =
 	| { kind: "invalid"; display: string };
 
 /**
- * Interpret the registered `--approval-mode` flag exactly as Pi 1.5.2 stores it:
+ * Interpret the registered `--approval-mode` flag exactly as Pi 1.7.0 stores it:
  * a bare `--approval-mode` becomes boolean `true`, `--approval-mode=` becomes an
  * empty string, and a value is a string. Every supplied value must be a valid
  * mode; nothing is silently normalized to the configured (possibly yolo) mode.

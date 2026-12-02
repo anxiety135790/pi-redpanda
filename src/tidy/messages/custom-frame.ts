@@ -26,7 +26,7 @@ export const NOTICE_LINES = 1;
 /** Open state per message object: pi keeps the message across rebuilds. */
 export const noticeOpen = new WeakMap<object, boolean>();
 /** Markdown costs more than the frame around it, so its rows are kept per message. */
-export const noticeBodies = new WeakMap<object, { key: string; lines: string[] }>();
+export const noticeBodies = new WeakMap<object, { key: string; lines: readonly string[] }>();
 
 /** The notice's own text as rows: one row while closed, everything once open. */
 export function noticeBody(
@@ -35,7 +35,7 @@ export function noticeBody(
   open: boolean,
   theme: ThemeLike,
   label: NoticeLabel,
-): string[] {
+): readonly string[] {
   const text = noticeBodyText(message, label).trim();
   if (!text) return [];
   const key = `${width}:${open}:${label.name ?? ""}:${label.status ?? ""}`;
