@@ -1,13 +1,34 @@
 {
   "name": "pi-redpanda",
   "version": "1.0.0",
-  "description": "Unified Red Panda theme pack: inline pi-starline statusline and pi-tidy tool folding with startup branding.",
+  "description": "Unified Red Panda theme pack for Pi: inline pi-starline statusline, pi-tidy tool folding, startup branding, and ported model-role, guardrail, evidence and skill-catalog workflows.",
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "pi-coding-agent",
+    "theme",
+    "statusline",
+    "tool-folding",
+    "red-panda"
+  ],
+  "homepage": "https://github.com/anxiety135790/pi-redpanda#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anxiety135790/pi-redpanda.git"
+  },
+  "bugs": {
+    "url": "https://github.com/anxiety135790/pi-redpanda/issues"
+  },
+  "author": "anxiety13590",
   "license": "MIT",
   "type": "module",
   "pi": {
     "extensions": [
       "./src/index.ts"
     ]
+  },
+  "engines": {
+    "node": ">=22"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.7.0",
@@ -27,6 +48,7 @@
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "docs",
+    "scripts/check-upstream.mjs",
     "package.json"
   ]
 }

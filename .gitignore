@@ -1,4 +1,5 @@
 node_modules/
+# Local Pi configuration and notes are never tracked (see README, "Configuration Paths").
 .pi/npm/
 .pi/settings.json
 src/.hindsight/

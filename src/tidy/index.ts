@@ -7,7 +7,8 @@
  * - bash commands are syntax-highlighted
  *
  * Configuration: settings.json → "tidy" (the pre-rename "toolbox" key still
- * works). Every option and when it applies: README, "Configuration".
+ * works). Every option and its default: src/tidy/config.ts; the file and key are
+ * listed in README, "Configuration Paths".
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

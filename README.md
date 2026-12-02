@@ -9,6 +9,7 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 - **Network Resilience & Model Health**: Validates default model configuration on startup and auto-repairs redundant `provider/` prefixes; provides `/resilience` for one-step retry policy injection and stale cache cleanup.
 - **Model Roles, Guardrails & Safety**: Supports `modelRoles` switching and `fallbackChains` failover, session cost/duration budget guardrails, tool approval guards, motion presets, Git workflow helpers, TTSR stream rule steering, and Advisor passive review.
 - **Workflow & Delivery Verification**: Supports two-stage skill catalog search, a delivery evidence ledger (`PASS` / `FAIL` / `STALE` / `NOT_RUN` / `UNKNOWN`), and static theme HEX contrast validation.
+- **Pill Bridge for Other Extensions**: Starline publishes a `version: 1` bridge on `globalThis` so another extension's `ctx.ui.setStatus()` pill becomes clickable and opens the same popover Starline uses, from the mouse or from `/starline <key>`; see [docs/PILL-API.md](docs/PILL-API.md).
 
 ## Commands
 
@@ -18,7 +19,7 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 | --- | --- |
 | `/starline` | Open Starline settings menu (includes the `Rainbow theme` toggle) |
 | `/rainbow` | Open settings menu when called without arguments; `/rainbow on\|off\|toggle` idempotently toggles rainbow decoration and persists it |
-| `/tidy` | Open Tidy settings and status |
+| `/tidy` | Toggle one turn's fold (expand or fold its process): `/tidy turn [number\|last]` (requires `tidy.collapseTurns`) |
 | `/redpanda` / `/status` | View integrated status; supports `/redpanda disable-border-editor` and `enable-border-editor` to toggle conflicting extensions |
 | `/reload` | Reload source modifications |
 
@@ -34,16 +35,16 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 
 | Command | Flag | Description |
 | --- | --- | --- |
-| `/role` | `--smol`, `--slow`, `--prewalk` | `modelRoles` switching, `prewalk` auto-switch, and `fallbackChains` failover |
-| `/budget` | `--warn-cost`, `--max-cost`, `--max-time` | Session cost and duration budget guardrails |
-| `/approval` | `--approval-mode` | Tool call approval mode (`yolo` / `write` / `always-ask` / `always-ask-cached`); fails closed when a dialog cannot be shown, and the cached mode remembers only `read`/`grep`/`find`/`ls` per session, cwd and full input |
-| `/motion` | `--motion` | Motion preset (`full` / `reduced` / `none`) and hidden thinking label control |
+| `/role` | `--smol`, `--slow`, `--prewalk` | `/role <smol\|slow\|plan>` switches the session model through `modelRoles`, `/role set <role> <provider/modelId>` maps a role, and `/role prewalk on\|off\|toggle` / `/role fallback on\|off\|toggle` manage `prewalk` auto-switch and `fallbackChains` failover |
+| `/budget` | `--warn-cost`, `--max-cost`, `--max-time` | Session cost and duration budget guardrails; `/budget warn <usd>`, `/budget max <usd>` and `/budget time <600\|10m\|1h>` set limits, `/budget clear` drops the persisted limits, and `/budget reset` restarts this session's spend and timer |
+| `/approval` | `--approval-mode` | Tool call approval mode (`yolo` / `write` / `always-ask` / `always-ask-cached`) and `/approval clear-cache`; fails closed when a dialog cannot be shown, and the cached mode remembers only `read`/`grep`/`find`/`ls` per session, cwd and full input |
+| `/motion` | `--motion` | Motion preset (`full` / `reduced` / `none`) applied to Pi's working indicator, plus `hiddenThinkingLabel` from `<agent-dir>/redpanda-omp.json`; no argument reports the current preset |
 | `/commit` | — | Git commit helper |
 | `/worktree` | — | Git branch worktree management |
 | `/stats` | — | Current session usage statistics |
 | `/anonymize` | — | Export a whitelisted summary (fixed category labels, aggregate counts and usage, validated ISO timestamps, cwd placeholder) with no model/provider names, tool names or message content; `/anonymize --detailed [path]` exports structured redacted entries (keys and values) and asks for manual review |
-| `/ttsr` | — | Time-Traveling Stream Rules (TTSR) steering & blocking |
-| `/advisor` | `--advisor` | Advisor passive side-channel review |
+| `/ttsr` | — | Time-Traveling Stream Rules (TTSR) steering & blocking; `/ttsr status\|on\|off\|toggle`, `/ttsr add <id> <regex> <message>`, `/ttsr remove <id>` |
+| `/advisor` | `--advisor` | Advisor passive side-channel review; `/advisor on\|off\|toggle\|status` |
 
 ### Catalog, Evidence & Theme Check
 
@@ -76,7 +77,7 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 
 Red Panda embeds and directly maintains `pi-starline` and `pi-tidy` within `src/starline/` and `src/tidy/` (Vendored architecture). This ensures complete runtime stability, immunity from upstream breaking changes, and preserves Red Panda's native customizations (Hermes kaomoji faces, thinking verbs, timing statistics, `/rainbow` borders, and rounded transparent message frames).
 
-Upstream keeps releasing (`pi-starline` 0.14.0 and `pi-tidy` 0.13.1 at the time of writing) while the fork stays on its reviewed baselines (`pi-starline` 0.12.0, `pi-tidy` 0.9.5). Further releases are cherry-picked, not copied wholesale: a port that would replace Red Panda's own frames, settings UI, or rainbow borders waits for its own change. The host runtime is not cherry-picked; it is pinned in `devDependencies` and kept current, because the vendored code is typechecked and tested against the Pi that runs it.
+Upstream keeps releasing (`pi-starline` 0.14.0 and `pi-tidy` 0.13.1 at the time of writing) while the fork stays on its reviewed baselines (`pi-starline` 0.12.0, `pi-tidy` 0.9.5). `oh-my-pi` has also moved on (19.4.1 published while `src/omp/` references 18.22.0); its features are ported one by one, not vendored. Further releases are cherry-picked, not copied wholesale: a port that would replace Red Panda's own frames, settings UI, or rainbow borders waits for its own change. The host runtime is not cherry-picked; it is pinned in `devDependencies` and kept current, because the vendored code is typechecked and tested against the Pi that runs it.
 
 To inspect published releases from upstream authors on demand without risking runtime regressions, run:
 
@@ -90,7 +91,7 @@ node scripts/check-upstream.mjs --json   # machine-readable report
 `npm run check` runs the typecheck and every regression file. CI runs the same command on Windows and Linux (`.github/workflows/ci.yml`).
 
 ```bash
-npm install          # Install devDependencies for typechecking and tests
+npm ci               # Install the locked devDependencies (npm install works too)
 npm run typecheck    # Run tsc -p tsconfig.json
 npm test             # Run tests/run.cjs (currently covers 23 test files)
 npm run check        # Run typecheck followed by test
@@ -116,8 +117,8 @@ src/
 scripts/
   check-upstream.mjs     # On-demand upstream version checker
 tests/                   # Automated test suite (23 test suites)
-docs/                    # Attribution and design documentation
-types/                   # Type declaration supplements
+docs/                    # ATTRIBUTION.md (provenance) and PILL-API.md (pill bridge guide)
+types/                   # pill-api.d.ts: the shape other extensions compile against
 ```
 
 ## Attribution & Acknowledgements
@@ -130,10 +131,10 @@ This project inlines, ports, or adapts source code and specifications from the f
 - **hermes-agent** (`src/starline/working-indicator.ts`): Kawaii spinner faces and thinking verbs for the top-border running status indicator.
 - **Pi (`@earendil-works/pi-coding-agent` / `@earendil-works/pi-tui`)**: Extension runtime host and core TUI components.
 
-See [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) for detailed module provenance and upstream license verification.
+See [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) for detailed module provenance, upstream baselines and license verification, and [docs/PILL-API.md](docs/PILL-API.md) for the bridge other extensions use to make their pills clickable.
 
 ## License
 
 This project is open-sourced under the [MIT License](LICENSE) (declared as `"license": "MIT"` in `package.json`).
 
-All included or adapted third-party open-source components (`pi-starline`, `pi-tidy`, `oh-my-pi`) are licensed under the **MIT License** with no redistribution conflicts; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) for original copyright notices and full license texts.
+All included or adapted third-party open-source components (`pi-starline`, `pi-tidy`, `oh-my-pi`, `hermes-agent`) are licensed under the **MIT License** with no redistribution conflicts; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) for original copyright notices and full license texts. The Pi host runtime and TUI (`@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`) are MIT-licensed dependencies provided by the installed Pi and are not redistributed here.

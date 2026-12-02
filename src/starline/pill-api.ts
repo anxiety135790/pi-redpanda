@@ -20,7 +20,7 @@
  *     });
  *
  * The same action is reachable from the keyboard as `/starline <key>`. Types for
- * other extensions are in `types/pill-api.d.ts`; the guide is `docs/pill-api.md`.
+ * other extensions are in `types/pill-api.d.ts`; the guide is `docs/PILL-API.md`.
  */
 
 import type { PillApi, PillApiAction } from "../../types/pill-api";
