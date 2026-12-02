@@ -1,7 +1,0 @@
-project_bank_id = "project-pi-redpanda"
-global_bank = ""
-
-# Enable these explicitly only after reviewing what will be sent to Hindsight.
-recall_enabled = false
-retain_enabled = false
-retain_feedback = "status"

@@ -1,5 +1,7 @@
 node_modules/
 .pi/npm/
+.pi/settings.json
+src/.hindsight/
 backups/
 archive/
 *.log

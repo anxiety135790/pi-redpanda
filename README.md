@@ -85,12 +85,6 @@ npm run upstream:check            # text report, includes the pinned Pi host ver
 node scripts/check-upstream.mjs --json   # machine-readable report
 ```
 
-## Project Memory (Pi Hindsight)
-
-This repository declares [`pi-hindsight@1.6.0`](https://github.com/anh-chu/pi-hindsight) in [`.pi/settings.json`](.pi/settings.json). Pi installs and loads it when started from this repository after you grant project trust. It is a project package, not bundled into the published Red Panda extension.
-
-Hindsight requires Node.js 22+ and a separately configured Hindsight server. Set its URL and credentials in your private `~/.hindsight/config`, not in the repository. Use `/hindsight status` to check the connection. The repository's [`src/.hindsight/config`](src/.hindsight/config) example disables automatic recall and retention by default. The plugin only reads `.hindsight/config` from the Pi session working directory, so this nested file is not loaded automatically when starting Pi from the repository root. If you opt in, Hindsight can send prompts and conversation content to the configured server without Red Panda's `/anonymize` redaction. Manual Hindsight tools and server health checks can still contact the server while the automatic hooks are disabled.
-
 ## Development & Testing
 
 `npm run check` runs the typecheck and every regression file. CI runs the same command on Windows and Linux (`.github/workflows/ci.yml`).
