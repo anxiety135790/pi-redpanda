@@ -26,7 +26,7 @@ import {
 	formatUsernameHostLabel,
 } from "./format";
 import { renderGitSegments } from "./git-segments";
-import { resolveRuntimeSymbol } from "./icons";
+import { resolveModelIcon, resolveRuntimeSymbol } from "./icons";
 import type { LiveContextOverride } from "./live-context";
 import { requestPointerShape } from "./mouse/pointer-shape";
 import { collectPillInputs, type PillSpan, renderPillBar } from "./pill";
@@ -318,7 +318,10 @@ export function installFooter(
 							config.colors.model,
 							// The live elapsed time lives on the top border; the model pill keeps
 							// its stable icon and name so it never reflows.
-							modelPillLabel(config.icons.model, state.modelLabel),
+							modelPillLabel(
+								resolveModelIcon(config.icons, ctx.model?.provider),
+								state.modelLabel,
+							),
 						)
 					: "";
 				// "off" reads as no thinking at all, matching the editor metadata line.

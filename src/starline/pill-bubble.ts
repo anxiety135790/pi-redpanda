@@ -50,6 +50,23 @@ export type {
 	PillBubbleSource,
 } from "../../types/pill-api";
 
+/**
+ * Layout knobs only Starline's own bubbles use. Kept out of the published
+ * `PillBubbleContent`: a field in that file is a promise to every extension that
+ * compiles against it, and no other extension has asked for these.
+ */
+export type StarlineBubbleContent = PillBubbleContent & {
+	/**
+	 * A small control at the right end of the top edge, for something the bubble is
+	 * about rather than a choice in it. Unlike a body target it leaves the bubble
+	 * open, so its label can say what happened. The keyboard reaches it after the
+	 * body's targets. Dropped when the bubble is too narrow for it.
+	 */
+	titleAction?: { label: string; onSelect: () => void };
+};
+
+export type StarlineBubbleSource = StarlineBubbleContent | (() => StarlineBubbleContent);
+
 const RESET = "\x1b[0m";
 const BOLD = "\x1b[1m";
 const DIM = "\x1b[2m";
@@ -70,6 +87,9 @@ const BOX = {
 	openRight: "└",
 };
 
+/** What the title action adds to the top edge besides its label: a space each side, one `─`. */
+const TITLE_ACTION_CHROME = 3;
+
 /** A bubble narrow enough to read as a bubble, wide enough for a sentence. */
 const MIN_BUBBLE_WIDTH = 24;
 const MAX_BUBBLE_WIDTH = 64;
@@ -79,8 +99,17 @@ const MAX_BUBBLE_WIDTH = 64;
  */
 const TAB_INSET = 3;
 
-/** A click target's row range in the rendered bubble. */
-type BubbleTarget = { startLine: number; endLine: number; onSelect: () => void };
+/** A click target's cells in the rendered bubble. */
+type BubbleTarget = {
+	startLine: number;
+	endLine: number;
+	/** Columns [start, end) when the target is not the whole row. */
+	startColumn?: number;
+	endColumn?: number;
+	/** Running it leaves the bubble on screen. */
+	keepOpen?: boolean;
+	onSelect: () => void;
+};
 
 /**
  * The target a bubble opens with selected: the first one marked `current`, as an
@@ -120,7 +149,7 @@ function clamp(value: number, min: number, max: number): number {
  * it is at least wide enough for the opening over that pill.
  */
 export function pillBubbleWidth(
-	content: PillBubbleContent,
+	content: StarlineBubbleContent,
 	terminalWidth: number,
 	anchor?: PillAnchor,
 ): number {
@@ -128,7 +157,8 @@ export function pillBubbleWidth(
 	const longest = Math.max(
 		0,
 		...[...body, content.hint ?? ""].map((line) => visibleWidth(line) + 4),
-		content.title ? visibleWidth(content.title) + 6 : 0,
+		(content.title ? visibleWidth(content.title) + 6 : 0) +
+			(content.titleAction ? visibleWidth(content.titleAction.label) + TITLE_ACTION_CHROME : 0),
 	);
 	const pill =
 		anchor?.startColumn !== undefined && anchor.endColumn !== undefined
@@ -197,7 +227,7 @@ export function pillBubblePlacement(
  * targets, refresh and the protocol do not depend on any of it.
  */
 function buildBubble(input: {
-	content: PillBubbleContent;
+	content: StarlineBubbleContent;
 	width: number;
 	background: string;
 	foreground?: string;
@@ -226,16 +256,9 @@ function buildBubble(input: {
 			Math.max(0, innerWidth - visibleWidth(text)),
 		)} ${RESET}${side}`;
 
-	const title = input.content.title
-		? truncateToWidth(input.content.title, Math.max(1, width - 6), "…")
-		: "";
-	const lines: string[] = [
-		title
-			? `${line}${BOX.topLeft}${BOX.horizontal} ${BOLD}${title}${STYLE_OFF} ${BOX.horizontal.repeat(
-					Math.max(0, width - visibleWidth(title) - 5),
-				)}${BOX.topRight}${RESET}`
-			: `${line}${BOX.topLeft}${BOX.horizontal.repeat(width - 2)}${BOX.topRight}${RESET}`,
-	];
+	// Row 0 is the top edge. It is drawn last: its action comes after the body's
+	// targets, so whether it is selected is only known once those are counted.
+	const lines: string[] = [""];
 	const targets: BubbleTarget[] = [];
 
 	for (const entry of input.content.body) {
@@ -254,6 +277,39 @@ function buildBubble(input: {
 	}
 
 	if (input.content.hint) lines.push(row(input.content.hint, DIM));
+
+	let action = input.content.titleAction;
+	let actionWidth = action ? visibleWidth(action.label) + TITLE_ACTION_CHROME : 0;
+	// One column of title and one of edge have to survive beside it.
+	if (width < actionWidth + 7) {
+		action = undefined;
+		actionWidth = 0;
+	}
+	const title = input.content.title
+		? truncateToWidth(input.content.title, Math.max(1, width - 6 - actionWidth), "…")
+		: "";
+	let top = `${line}${BOX.topLeft}`;
+	if (title) top += `${BOX.horizontal} ${BOLD}${title}${STYLE_OFF} `;
+	top += BOX.horizontal.repeat(
+		Math.max(0, width - 2 - actionWidth - (title ? visibleWidth(title) + 3 : 0)),
+	);
+	if (action) {
+		const label = ` ${action.label} `;
+		top +=
+			targets.length === input.selected
+				? `${background}${foreground}${label}${RESET}${line}`
+				: label;
+		top += BOX.horizontal;
+		targets.push({
+			startLine: 0,
+			endLine: 0,
+			startColumn: width - 2 - visibleWidth(label),
+			endColumn: width - 2,
+			keepOpen: true,
+			onSelect: action.onSelect,
+		});
+	}
+	lines[0] = `${top}${BOX.topRight}${RESET}`;
 
 	const tab = input.tab;
 	let bottom = BOX.bottomLeft;
@@ -274,7 +330,7 @@ function buildBubble(input: {
  * click targets line up with the rows.
  */
 export function renderPillBubble(input: {
-	content: PillBubbleContent;
+	content: StarlineBubbleContent;
 	width: number;
 	background: string;
 	foreground?: string;
@@ -371,7 +427,7 @@ const ANIMATION_FRAME_MS = 16;
  */
 export function showPillBubble(
 	ctx: ExtensionContext,
-	source: PillBubbleSource,
+	source: StarlineBubbleSource,
 	anchor?: PillAnchor,
 ): PillBubbleHandle {
 	if (!ctx.hasUI) return closedHandle();
@@ -379,7 +435,7 @@ export function showPillBubble(
 	// leaving the first one underneath it.
 	closePillBubble();
 
-	const read = (): PillBubbleContent => (typeof source === "function" ? source() : source);
+	const read = (): StarlineBubbleContent => (typeof source === "function" ? source() : source);
 	const fallbackWidth = process.stdout.columns ?? 80;
 	const terminalWidth = anchor?.terminalWidth ?? fallbackWidth;
 
@@ -502,7 +558,7 @@ export function showPillBubble(
 					};
 					const runSelected = () => {
 						const target = selected === undefined ? undefined : targets[selected];
-						handle.close();
+						if (!target?.keepOpen) handle.close();
 						target?.onSelect();
 					};
 
@@ -563,15 +619,31 @@ export function showPillBubble(
 						},
 						/**
 						 * Overlays get mouse events with coordinates local to the overlay, so a
-						 * target is just a row range. Hovering selects, a press is claimed and
-						 * the callback runs on the click, the same split the footer uses.
+						 * target is just a range of rows, and of columns for the title action.
+						 * Hovering selects, a press is claimed and the callback runs on the
+						 * click, the same split the footer uses.
 						 */
 						handleMouse(event: BubbleMouseEvent): BubbleMouseResult | undefined {
 							if (!Number.isFinite(event.x) || !Number.isFinite(event.y)) return undefined;
 							const index = targets.findIndex(
-								(entry) => event.y >= entry.startLine && event.y <= entry.endLine,
+								(entry) =>
+									event.y >= entry.startLine &&
+									event.y <= entry.endLine &&
+									event.x >= (entry.startColumn ?? 0) &&
+									event.x < (entry.endColumn ?? Number.POSITIVE_INFINITY),
 							);
-							if (index < 0) return undefined;
+							if (index < 0) {
+								// A row keeps its highlight as the menu's position. The title action
+								// is a button: left lit, Enter would run it instead of closing.
+								if (
+									event.type === "move" &&
+									selected !== undefined &&
+									targets[selected]?.keepOpen
+								) {
+									select(undefined);
+								}
+								return undefined;
+							}
 							if (event.type === "move") {
 								requestPointerShape("pointer");
 								select(index);
