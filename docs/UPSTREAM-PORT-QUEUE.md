@@ -5,15 +5,23 @@ Checked against the npm registry on 2026-12-26 with `npm run upstream:check`.
 
 | Component | Fork baseline | Synced through | Latest published | Pending |
 | --- | --- | --- | --- | --- |
-| `pi-starline` (`src/starline/`) | `0.12.0` | `0.14.0` | `0.16.1` | `0.15.0`, `0.16.0`, `0.16.1` |
-| `pi-tidy` (`src/tidy/`) | `0.9.5` | `0.13.1` | `0.15.1` | `0.13.2`, `0.14.0`–`0.14.2`, `0.15.0`, `0.15.1` |
+| `pi-starline` (`src/starline/`) | `0.12.0` | `0.15.0` | `0.16.1` | `0.16.0`, `0.16.1` |
+| `pi-tidy` (`src/tidy/`) | `0.9.5` | `0.14.1` (plus the `0.14.2` provider glyph) | `0.15.1` | `0.14.0`, most of `0.14.2`, `0.15.0`, `0.15.1` |
 | Pi host (devDependency) | `1.7.0` | `1.12.0` | `1.12.0` | none — typecheck and tests run green on `1.12.0` |
 
 Upstream sources are read from the published tarballs (`npm pack pi-starline@<v>`), never copied
 wholesale: Red Panda replaces the statusline chrome, settings UI, rainbow borders, pill API and
 message frames with its own, so each item below is ported or adapted file by file.
 
-## pi-starline `0.15.0` (2026-12-15)
+## Ported
+
+- `pi-starline` `0.15.0` (the three items under 0.15.0 below): ported as `eb49458`.
+- `pi-tidy` `0.13.2` (both fixes): ported as `64c3578`, covered by `tests/background-jobs.cjs`.
+- `pi-tidy` `0.14.1` (run-start group boundary) and the `0.14.2` `google-ai-ultra` glyph: ported as `17db9e6`.
+
+Status of each section below says whether it is still waiting.
+
+## pi-starline `0.15.0` (2026-12-15) — ported
 
 - **Context breakdown counts compactions** (`extensions/starline/context-breakdown.ts`) — reads
   `sessionManager.getBranch()` and reports `compactions: { count, lastTokens }` for the current branch
@@ -27,7 +35,10 @@ message frames with its own, so each item below is ported or adapted file by fil
   the session/tree bubble copies the JSONL path (`copyToClipboard` + 1200 ms "copied" feedback)
   instead of the session text. Small, self-contained; good first port.
 
-## pi-starline `0.16.0` / `0.16.1` (2026-12-23 / 2026-12-24)
+## pi-starline `0.16.0` / `0.16.1` (2026-12-23 / 2026-12-24) — waiting
+
+These replace or extend the fork's own bubble chrome, so they get their own change rather than a
+copy. The `titleAction` support ported with `0.15.0` is what the scroll work builds on.
 
 - **New `mcp` pill** (`mcp-pill.ts` 224 lines, `mcp-view.ts` 413 lines, `config.ts`, `pill-config.ts`,
   `index.ts` wiring) — a segment that lists connected MCP servers from `pi.getAllTools()` and
@@ -49,7 +60,7 @@ message frames with its own, so each item below is ported or adapted file by fil
 - Cosmetic: `git.ts`, `mouse/capabilities.ts`, `package-version.ts`, `icons.ts` are type-style and
   formatting only (`| "REBASING"` on one line, `"a" | "b"` collapsed). No behaviour to port.
 
-## pi-tidy `0.13.2` (2026-12-07)
+## pi-tidy `0.13.2` (2026-12-07) — ported
 
 - **Background-job row attribution** (`src/tools/background-jobs.ts` in upstream; the fork keeps
   `src/tidy/tools/background-jobs.ts`) — a finished job no longer takes the exit code, signal and
@@ -57,7 +68,10 @@ message frames with its own, so each item below is ported or adapted file by fil
 - **Job spinner starts on its first second** instead of waiting for the once-a-minute tick (#118).
   Both are small, direct ports into the fork's job rows; both are bug fixes users can see.
 
-## pi-tidy `0.14.0` (2026-12-08)
+## pi-tidy `0.14.0` (2026-12-08) — waiting
+
+The upstream rename (`background-jobs.ts` → `launched-work.ts` + `work-rows.ts`) and the shared row
+kind would replace the job rows this fork maintains; port it as its own change.
 
 - **`details.backgroundJob` / `details.backgroundJobs` from any extension** (#114) — a foreign
   extension can now drive a job row, and a text report for that job stops being drawn as a block.
@@ -69,7 +83,12 @@ message frames with its own, so each item below is ported or adapted file by fil
   failed jobs beside failed sub-agents; clicking an opened row's text no longer closes it.
 - **Fixed:** pi-processes 0.14 notifications hidden under their job's row again.
 
-## pi-tidy `0.14.1` / `0.14.2` (2026-12-15)
+## pi-tidy `0.14.1` / `0.14.2` (2026-12-15) — `0.14.1` ported, rest waiting
+
+`0.14.1` landed. The `◐ waiting` row, the `thinking` row that keeps spinning on a provider-side
+thought, and `foldedReplyGap` all sit on upstream's turn layout (`stepGap`, `GAP_PART`, thinking
+events), which this fork replaces with its own frames and working indicator — they need a port in
+that shape.
 
 - **`◐ waiting  12s` row** above the editor while a request has no answer yet, and the `thinking` row
   keeps spinning while the provider holds a thought open (summary-only reasoning providers). Both land
@@ -78,7 +97,9 @@ message frames with its own, so each item below is ported or adapted file by fil
   default) — a config key in `src/tidy/config.ts` plus a gap in `turn-view.ts`.
 - Fixed runs that started without a user message opening to an empty line (#121).
 
-## pi-tidy `0.15.0` (2026-12-24)
+## pi-tidy `0.15.0` (2026-12-24) — waiting
+
+New `/tidy` settings surface; the fork keeps its own settings UI, so this waits on that decision.
 
 - **`foldNotices` / `foldMessages` / `foldPrompts`** (#116) — fold what other extensions add to a run
   (info notices, `customType` messages, messages sent in your name) into the run's summary, with the
@@ -88,7 +109,12 @@ message frames with its own, so each item below is ported or adapted file by fil
 - **`thinkingOpen`** (#124) — start thinking blocks open instead of folded.
 - Fixed folded runs that lost their reply when an extension kept the run going (#122).
 
-## pi-tidy `0.15.1` (2026-12-24)
+## pi-tidy `0.15.1` (2026-12-24) — waiting
+
+Upstream restructures `patchContainerBoxes` and discovers `CustomEntryComponent` through
+`InteractiveMode.addCustomEntryToChat`; this fork patches the same components in its own style
+(`src/tidy/messages/message-frame.ts`, `tests/message-frames-hex.cjs`), so the capability has to be
+added there rather than copied.
 
 - **`registerEntryRenderer` entries framed** — display-only session entries (e.g. pi-memory-folders'
   startup summary) were unstyled under pi's filled `customMessageBg`; upstream discovers
@@ -96,14 +122,15 @@ message frames with its own, so each item below is ported or adapted file by fil
   messages. Directly relevant to the fork's `src/tidy/messages/message-frame.ts`.
 - Removed WezTerm from the OSC 22 pointer-shape list (`hover.ts`).
 
-## Suggested order
+## Suggested order for what is left
 
-1. pi-tidy `0.13.2` (two visible bug fixes, tiny diffs).
-2. pi-starline `0.15.0` pill-bubble copy-path and the `index.ts` render-churn change (independent,
-   low risk).
-3. pi-tidy `0.14.1` / `0.14.2` waiting + thinking rows (`foldedReplyGap` with them).
-4. pi-tidy `0.15.1` entry-renderer framing, then `0.14.0` background-job unification.
-5. pi-starline `0.16.x`: scrollable bubble handle first, `mcp` pill after it (the pill's click-through
+1. pi-tidy `0.14.2` waiting + thinking rows, in this fork's working-indicator shape.
+2. pi-tidy `0.15.1` entry-renderer framing, then `0.14.0` background-job unification.
+3. pi-starline `0.16.x`: scrollable bubble body first, `mcp` pill after it (the pill's click-through
    view wants the scrolling body).
-6. pi-tidy `0.15.0` fold-the-extension-noise set — biggest config surface, needs its own `/tidy`
+4. pi-tidy `0.15.0` fold-the-extension-noise set — biggest config surface, needs its own `/tidy`
    settings discussion because the fork keeps its own settings UI.
+
+`pi-starline` `0.16.x` also carries a render-churn change in `index.ts` (the session timer only
+repaints when a shown label actually changed); the fork already compares the duration label before
+repainting, so only the MCP fingerprint half is missing, and it arrives with the pill.

@@ -25,8 +25,8 @@ Checked against the npm registry on 2026-12-26:
 
 | Component | Vendored baseline | Synced through | Latest published | State |
 | --- | --- | --- | --- | --- |
-| `pi-starline` (`src/starline/`) | `0.12.0` | `0.14.0` | `0.16.1` | Fork snapshot; reviewed releases are cherry-picked |
-| `pi-tidy` (`src/tidy/`) | `0.9.5` | `0.13.1` | `0.15.1` | Fork snapshot; reviewed releases are cherry-picked |
+| `pi-starline` (`src/starline/`) | `0.12.0` | `0.15.0` | `0.16.1` | Fork snapshot; reviewed releases are cherry-picked |
+| `pi-tidy` (`src/tidy/`) | `0.9.5` | `0.14.1` (the `0.14.2` provider glyph with it) | `0.15.1` | Fork snapshot; reviewed releases are cherry-picked |
 | `oh-my-pi` (`src/omp/`) | `18.22.0` (port reference) | — | `19.8.14` | Features are ported one by one, not vendored |
 | Pi host (`@earendil-works/pi-coding-agent`) | `1.12.0` (devDependency) | — | `1.12.0` | Current; typecheck and tests run against it |
 | Pi TUI (`@earendil-works/pi-tui`) | `1.12.0` (transitive with the host) | — | `1.12.0` | Current |
@@ -39,6 +39,18 @@ The vendored trees are forks, not copies: Red Panda's own statusline chrome, set
 - **`/starline` keeps its section keys on Pi 1.6 and later.** Pi now builds the settings hint from the user's keybindings (`enter/space to change · escape to cancel`), lower case and possibly rebound, so the old literal `Enter/Space` match never fired. The section keys are now injected at Pi's fixed ` to change · ` joint, inside Pi's own styling, and Pi's keys stay as Pi printed them.
 - **The `N characters selected` count keeps up while a drag auto-scrolls.** Since Pi 1.6 each auto-scroll tick asks only for a view render, so the editor never re-rendered and the hint froze at the count it had when the pointer left the viewport. While the hint is showing, the tick now asks for a full render.
 
+### Cherry-picked from upstream pi-starline `0.15.0` (2026-12-26)
+
+- **A bubble's top edge can carry a title action** for something the bubble is about rather than a choice in it: a column-ranged target that leaves the bubble open, so its label can say what happened, and that is dropped when the bubble is too narrow for it. The context bubble uses it to copy the session JSONL's path.
+- **The context breakdown counts compactions** on the current branch (`sessionManager.getBranch()`), names how full the last one left the conversation, and no longer says "no turn yet" right after a compaction dropped pi's measured count.
+- **The model pill follows the provider** when `icons.model` is not configured, from the same glyph table pi-tidy's reply headers use (`icons.model: ""` still turns the icon off; ascii mode keeps no icon).
+
+### Cherry-picked from upstream pi-tidy `0.13.2` / `0.14.1` / `0.14.2` (2026-12-26)
+
+- `0.13.2`: a refused ending takes no exit code, signal, start or end time with it (#117), and a job that just started shortens an older job's once-a-minute tick back to a second (#118). Both are covered by `tests/background-jobs.cjs`.
+- `0.14.1`: a run pi starts without a message of yours starts a group of its own, so its calls no longer join the run before it, which a fold hides (#121).
+- `0.14.2`: the reply headers learn the `google-ai-ultra` provider glyph.
+
 ### Adapted to the Pi 1.6/1.7 rendering contract
 
 - Pi 1.6 made a component's rendered rows `readonly` and cached. The vendored helpers now accept and return `readonly string[]` where they only read rows, and the one place that writes shell-integration zone markers copies Pi's rows before writing, so Pi's cached frame is never mutated.
@@ -49,8 +61,8 @@ The vendored trees are forks, not copies: Red Panda's own statusline chrome, set
 - The Pi host devDependency moved from `1.7.0` to `1.12.0`; no source change was needed — `npm run
   check` (typecheck plus all 23 test files) is green on `1.12.0`. The installed `pi` on this machine
   was already `1.11.0`, so the pin had drifted from the runtime it describes.
-- Upstream releases published after the `0.14.0` / `0.13.1` syncs are catalogued in
-  `docs/UPSTREAM-PORT-QUEUE.md`; nothing there has been ported yet.
+- Upstream releases still pending after the `0.15.0` / `0.14.1` syncs are catalogued in
+  `docs/UPSTREAM-PORT-QUEUE.md`, which also records what each one needs.
 
 ### Not ported (deliberate)
 

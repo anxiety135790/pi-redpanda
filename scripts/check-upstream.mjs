@@ -27,14 +27,14 @@ const VENDORED_PACKAGES = [
   {
     name: "pi-starline",
     vendoredVersion: "0.12.0",
-    syncedThrough: "0.14.0",
+    syncedThrough: "0.15.0",
     repo: "https://github.com/Andy8647/pi-starline",
     location: "src/starline",
   },
   {
     name: "pi-tidy",
     vendoredVersion: "0.9.5",
-    syncedThrough: "0.13.1",
+    syncedThrough: "0.14.1",
     repo: "https://github.com/Andy8647/pi-tidy",
     location: "src/tidy",
   },
