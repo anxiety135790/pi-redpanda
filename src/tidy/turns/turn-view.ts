@@ -45,7 +45,7 @@ const CACHE = Symbol.for("pi-tidy:turn-cache");
 const PROVIDER_ICONS: Record<string, string> = {
   openai: "\uec81", "openai-codex": "\uec81", anthropic: "\uec82",
   deepseek: "\u{1f433}",
-  google: "\u{f02ad}", "google-gemini-cli": "\u{f02ad}", "google-vertex": "\u{f02ad}",
+  google: "\u{f02ad}", "google-ai-ultra": "\u{f02ad}", "google-gemini-cli": "\u{f02ad}", "google-vertex": "\u{f02ad}",
 };
 const ROBOT_ICON = "\u{f06a9}"; // md-robot
 /** The provider that answered, as one glyph: the reply header and the summary share it. */

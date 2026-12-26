@@ -62,7 +62,7 @@ import {
   type HoverRow,
 } from "../hover.ts";
 import { messageOnRail, presentTurn, TURN_LAYOUT, TURN_RAIL_CELLS } from "../turns/turn-view.ts";
-import { folded, turnFor, turnOptions } from "../turns/turn-state.ts";
+import { folded, messageKey, turnFor, turnOptions } from "../turns/turn-state.ts";
 import { toggleCodemodeSection, type CodemodeSection } from "./codemode-body.ts";
 import { getTheme, type ThemeLike } from "../../shared/theme-access.ts";
 import { clipToWidth, drawFrame, labeledTopBorder, trimBlankEdges } from "../draw/frame-draw.ts";
@@ -90,6 +90,7 @@ import {
   groupIsOpen,
   RUNNING_ROW_DELAY_MS,
   noteBoundary,
+  noteRunStart,
   noteThinking,
   releaseCarrier,
   thinkingState,
@@ -990,6 +991,8 @@ function wrapBoundaryRender(
 export function installGroupBoundaries(): void {
   wrapBoundaryRender((AssistantMessageComponent as any)?.prototype, (component, width) => {
     const role = classifyAssistant(component.lastMessage);
+    const turn = turnFor(component.lastMessage);
+    if (role !== "boundary" && turn && !turn.root && turn.firstAssistant === messageKey(component.lastMessage)) noteRunStart(component);
     if (role === "boundary") noteBoundary(component);
     else if (role === "carrier") return renderCarrier(component, width);
     // A step still streaming its thinking mid-segment is, almost always, a
