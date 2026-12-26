@@ -17,21 +17,21 @@ This repository inlines two Pi extensions in source form and adds a Red Panda br
   - **oh-my-pi** (`@oh-my-pi/pi-coding-agent`, port reference `18.22.0`): MIT License (`Copyright (c) 2025 Mario Zechner`, `Copyright (c) 2025-2026 Can Bölük`, `Copyright (c) 2026 Stencil Labs, Inc.`), repository `https://github.com/can1357/oh-my-pi`.
   - **hermes-agent**: MIT License (`Copyright (c) 2025 Nous Research`), repository `https://github.com/NousResearch/hermes-agent`; the MIT text is reproduced from the upstream repository's `LICENSE`.
   - **Pi host and TUI** (`@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `1.7.0`): MIT License (`Copyright (c) 2026 Earendil Inc.`), repository `https://github.com/earendil-works/pi`. Both are installed from npm (the host as a devDependency for typechecking and tests, the TUI with it) and are not redistributed by this project; they are listed so the runtime dependency chain is complete.
-- Every copyright line and license text above was re-verified against the upstream repositories (`LICENSE` at the tag of the vendored or referenced version) and the npm registry on 2026-12-02.
+- Every copyright line and license text above was re-verified against the upstream repositories (`LICENSE` at the tag of the vendored or referenced version) and the npm registry on 2026-12-02; the version table below was re-checked on 2026-12-26.
 
 ## Vendored Baselines and Upstream Drift
 
-Checked against the npm registry on 2026-12-02:
+Checked against the npm registry on 2026-12-26:
 
-| Component | Vendored baseline | Latest published | State |
-| --- | --- | --- | --- |
-| `pi-starline` (`src/starline/`) | `0.12.0` | `0.14.0` | Fork snapshot; reviewed releases are cherry-picked |
-| `pi-tidy` (`src/tidy/`) | `0.9.5` | `0.13.1` | Fork snapshot; reviewed releases are cherry-picked |
-| `oh-my-pi` (`src/omp/`) | `18.22.0` (port reference) | `19.4.1` | Features are ported one by one, not vendored |
-| Pi host (`@earendil-works/pi-coding-agent`) | `1.7.0` (devDependency) | `1.7.0` | Current; typecheck and tests run against it |
-| Pi TUI (`@earendil-works/pi-tui`) | `1.7.0` (transitive with the host) | `1.7.0` | Current |
+| Component | Vendored baseline | Synced through | Latest published | State |
+| --- | --- | --- | --- | --- |
+| `pi-starline` (`src/starline/`) | `0.12.0` | `0.14.0` | `0.16.1` | Fork snapshot; reviewed releases are cherry-picked |
+| `pi-tidy` (`src/tidy/`) | `0.9.5` | `0.13.1` | `0.15.1` | Fork snapshot; reviewed releases are cherry-picked |
+| `oh-my-pi` (`src/omp/`) | `18.22.0` (port reference) | — | `19.8.14` | Features are ported one by one, not vendored |
+| Pi host (`@earendil-works/pi-coding-agent`) | `1.12.0` (devDependency) | — | `1.12.0` | Current; typecheck and tests run against it |
+| Pi TUI (`@earendil-works/pi-tui`) | `1.12.0` (transitive with the host) | — | `1.12.0` | Current |
 
-The vendored trees are forks, not copies: Red Panda's own statusline chrome, settings UI, rainbow borders, rounded frames, and branding replace the upstream ones, so an upstream release is read and ported piece by piece. `npm run upstream:check` reports the drift.
+The vendored trees are forks, not copies: Red Panda's own statusline chrome, settings UI, rainbow borders, rounded frames, and branding replace the upstream ones, so an upstream release is read and ported piece by piece. `npm run upstream:check` reports the drift, and `docs/UPSTREAM-PORT-QUEUE.md` lists what each pending release contains and where it would land.
 
 ### Cherry-picked from upstream pi-starline `0.14.0`
 
@@ -43,6 +43,14 @@ The vendored trees are forks, not copies: Red Panda's own statusline chrome, set
 
 - Pi 1.6 made a component's rendered rows `readonly` and cached. The vendored helpers now accept and return `readonly string[]` where they only read rows, and the one place that writes shell-integration zone markers copies Pi's rows before writing, so Pi's cached frame is never mutated.
 - The Pi host devDependency moved from `1.5.2` to `1.7.0`; `@types/node` to `^26.6.11`; `typescript` stays `^7.0.2`.
+
+### Host runtime `1.7.0` → `1.12.0` (2026-12-26)
+
+- The Pi host devDependency moved from `1.7.0` to `1.12.0`; no source change was needed — `npm run
+  check` (typecheck plus all 23 test files) is green on `1.12.0`. The installed `pi` on this machine
+  was already `1.11.0`, so the pin had drifted from the runtime it describes.
+- Upstream releases published after the `0.14.0` / `0.13.1` syncs are catalogued in
+  `docs/UPSTREAM-PORT-QUEUE.md`; nothing there has been ported yet.
 
 ### Not ported (deliberate)
 

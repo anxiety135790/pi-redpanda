@@ -27,12 +27,14 @@ const VENDORED_PACKAGES = [
   {
     name: "pi-starline",
     vendoredVersion: "0.12.0",
+    syncedThrough: "0.14.0",
     repo: "https://github.com/Andy8647/pi-starline",
     location: "src/starline",
   },
   {
     name: "pi-tidy",
     vendoredVersion: "0.9.5",
+    syncedThrough: "0.13.1",
     repo: "https://github.com/Andy8647/pi-tidy",
     location: "src/tidy",
   },
@@ -70,7 +72,9 @@ const vendored = VENDORED_PACKAGES.map((pkg) => {
     ...pkg,
     latest,
     error,
-    upToDate: latest === pkg.vendoredVersion,
+    // The fork snapshot never moves; what moves is how far upstream releases have
+    // been reviewed and cherry-picked into it (docs/ATTRIBUTION.md).
+    upToDate: latest === pkg.syncedThrough,
   };
 });
 
@@ -100,14 +104,17 @@ for (const pkg of vendored) {
     continue;
   }
   if (pkg.upToDate) {
-    console.log(`[UP TO DATE] (Vendored: v${pkg.vendoredVersion}, Latest: v${pkg.latest})`);
+    console.log(
+      `[SYNCED] (Fork baseline: v${pkg.vendoredVersion}, Synced through: v${pkg.syncedThrough}, Latest: v${pkg.latest})`,
+    );
     continue;
   }
   console.log("[UPDATE AVAILABLE]");
-  console.log(`    - Vendored baseline: v${pkg.vendoredVersion} (in ${pkg.location})`);
+  console.log(`    - Fork baseline:     v${pkg.vendoredVersion} (in ${pkg.location})`);
+  console.log(`    - Synced through:    v${pkg.syncedThrough}`);
   console.log(`    - Latest published:  v${pkg.latest}`);
   console.log(`    - Upstream repo:     ${pkg.repo}`);
-  console.log(`    - Tip: review the diff with: git diff v${pkg.vendoredVersion}..v${pkg.latest}`);
+  console.log(`    - Tip: review the diff with: git diff v${pkg.syncedThrough}..v${pkg.latest}`);
 }
 
 console.log("\nPi host runtime (devDependencies, used for typecheck and tests):");

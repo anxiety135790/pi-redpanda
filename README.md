@@ -77,7 +77,7 @@ An integrated display and workflow enhancement extension for [Pi](https://github
 
 Red Panda embeds and directly maintains `pi-starline` and `pi-tidy` within `src/starline/` and `src/tidy/` (Vendored architecture). This ensures complete runtime stability, immunity from upstream breaking changes, and preserves Red Panda's native customizations (Hermes kaomoji faces, thinking verbs, timing statistics, `/rainbow` borders, and rounded transparent message frames).
 
-Upstream keeps releasing (`pi-starline` 0.14.0 and `pi-tidy` 0.13.1 at the time of writing) while the fork stays on its reviewed baselines (`pi-starline` 0.12.0, `pi-tidy` 0.9.5). `oh-my-pi` has also moved on (19.4.1 published while `src/omp/` references 18.22.0); its features are ported one by one, not vendored. Further releases are cherry-picked, not copied wholesale: a port that would replace Red Panda's own frames, settings UI, or rainbow borders waits for its own change. The host runtime is not cherry-picked; it is pinned in `devDependencies` and kept current, because the vendored code is typechecked and tested against the Pi that runs it.
+Upstream keeps releasing (`pi-starline` 0.16.1 and `pi-tidy` 0.15.1 at the time of writing) while the fork keeps its reviewed baselines (`pi-starline` 0.12.0, `pi-tidy` 0.9.5) and has cherry-picked up to `pi-starline` 0.14.0 / `pi-tidy` 0.13.1. `oh-my-pi` has also moved on (19.8.14 published while `src/omp/` references 18.22.0); its features are ported one by one, not vendored. Further releases are cherry-picked, not copied wholesale: a port that would replace Red Panda's own frames, settings UI, or rainbow borders waits for its own change — `docs/UPSTREAM-PORT-QUEUE.md` lists what each pending release holds and where it would land. The host runtime is not cherry-picked; it is pinned in `devDependencies` and kept current (`1.12.0`), because the vendored code is typechecked and tested against the Pi that runs it.
 
 To inspect published releases from upstream authors on demand without risking runtime regressions, run:
 
@@ -117,7 +117,7 @@ src/
 scripts/
   check-upstream.mjs     # On-demand upstream version checker
 tests/                   # Automated test suite (23 test suites)
-docs/                    # ATTRIBUTION.md (provenance) and PILL-API.md (pill bridge guide)
+docs/                    # ATTRIBUTION.md (provenance), PILL-API.md (pill bridge), UPSTREAM-PORT-QUEUE.md (pending upstream releases)
 types/                   # pill-api.d.ts: the shape other extensions compile against
 ```
 
@@ -131,7 +131,7 @@ This project inlines, ports, or adapts source code and specifications from the f
 - **hermes-agent** (`src/starline/working-indicator.ts`): Kawaii spinner faces and thinking verbs for the top-border running status indicator.
 - **Pi (`@earendil-works/pi-coding-agent` / `@earendil-works/pi-tui`)**: Extension runtime host and core TUI components.
 
-See [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) for detailed module provenance, upstream baselines and license verification, and [docs/PILL-API.md](docs/PILL-API.md) for the bridge other extensions use to make their pills clickable.
+See [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) for detailed module provenance, upstream baselines and license verification, [docs/UPSTREAM-PORT-QUEUE.md](docs/UPSTREAM-PORT-QUEUE.md) for what pending upstream releases contain, and [docs/PILL-API.md](docs/PILL-API.md) for the bridge other extensions use to make their pills clickable.
 
 ## License
 
