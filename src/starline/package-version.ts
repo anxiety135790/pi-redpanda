@@ -505,7 +505,7 @@ const parsers: readonly ManifestSource[] = [
 	{
 		files: ["v.mod"],
 		parse: (raw) => {
-			const match = raw.match(/\bversion\s*:\s*['"]([^'']+)['"]/);
+			const match = raw.match(/\bversion\s*:\s*['"]([^'"]+)['"]/);
 			if (match) return cleanVersion(match[1]);
 			const numeric = raw.match(/\bversion\s*:\s*([0-9][^\s,]+)/);
 			return cleanVersion(numeric?.[1]);
