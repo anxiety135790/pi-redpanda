@@ -225,7 +225,7 @@ export function tpsChartLines(points: readonly TpsPoint[], paint?: TpsPaint): st
 	lines.push(`${pad}└${"─".repeat(CHART_WIDTH)}`);
 	const leftLabel = `${left}%`;
 	const rightLabel = `${right}%`;
-	const gap = Math.max(1, CHART_WIDTH - (leftLabel.length - 2) - rightLabel.length);
+	const gap = Math.max(1, CHART_WIDTH - leftLabel.length - rightLabel.length);
 	lines.push(`${pad} ${leftLabel}${" ".repeat(gap)}${rightLabel}`);
 	return lines;
 }
